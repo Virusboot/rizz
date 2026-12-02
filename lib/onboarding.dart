@@ -115,7 +115,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(t,
-              style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
+              style: const TextStyle(
+                  fontSize: 28,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.6)),
           const SizedBox(height: 6),
           Text(sub, style: const TextStyle(color: kMuted, fontSize: 15)),
           const SizedBox(height: 20),
@@ -133,8 +136,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           showCheckmark: false,
           selectedColor: kInk,
           backgroundColor: Colors.white,
-          side: const BorderSide(color: kLine),
-          labelStyle: TextStyle(color: selected == v ? Colors.white : kInk),
+          side: BorderSide(color: selected == v ? kInk : kLine),
+          shape: const StadiumBorder(),
+          labelStyle: TextStyle(
+            color: selected == v ? Colors.white : kInk,
+            fontWeight: FontWeight.w600,
+          ),
           onSelected: (_) => onPick(v),
         ),
     ]);
@@ -309,7 +316,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           Expanded(
             child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-              child: steps[step](),
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 200),
+                child: KeyedSubtree(
+                  key: ValueKey<int>(step),
+                  child: steps[step](),
+                ),
+              ),
             ),
           ),
           Padding(
