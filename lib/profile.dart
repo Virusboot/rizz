@@ -100,21 +100,26 @@ class _ProfileScreenState extends State<ProfileScreen>
     VoidCallback? onTap,
   }) {
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: kLine),
       ),
       child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-        leading: CircleAvatar(
-          radius: 24,
-          backgroundColor: bg,
-          child: Icon(icon, color: Colors.white),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+        leading: Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: bg.withOpacity(0.10),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(icon, color: bg, size: 20),
         ),
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-        subtitle: Text(sub),
+        title: Text(title,
+            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+        subtitle: Text(sub, style: const TextStyle(color: kMuted, fontSize: 13)),
         trailing: trailing,
         onTap: onTap,
       ),
@@ -884,7 +889,7 @@ class _ProfileScreenState extends State<ProfileScreen>
         padding: EdgeInsets.symmetric(vertical: 12),
         child: Center(
           child: Text(
-            'HookIn v1.0.0 (Build 3)\nMade with ❤️ by KV Studio',
+            'HookIn v1.0.0 (Build 3)\nKV Studio',
             textAlign: TextAlign.center,
             style: TextStyle(color: kMuted, fontSize: 12, height: 1.5),
           ),
@@ -897,52 +902,35 @@ class _ProfileScreenState extends State<ProfileScreen>
   Widget build(BuildContext context) {
     return Column(children: [
       const SizedBox(height: 12),
-      // Avatar with edit button badge
       Stack(
         alignment: Alignment.bottomRight,
         children: [
           Container(
-            padding: const EdgeInsets.all(4),
+            padding: const EdgeInsets.all(2),
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              gradient: const LinearGradient(
-                colors: [kBrand, kBrandOrange],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
+              border: Border.all(
+                color: me.verified ? kBrand : kLine,
+                width: 2,
               ),
-              boxShadow: [
-                BoxShadow(
-                  color: kBrand.withOpacity(0.25),
-                  blurRadius: 14,
-                  offset: const Offset(0, 4),
-                ),
-              ],
             ),
-            child: Avatar(url: me.mainPhoto, radius: 52),
+            child: Avatar(url: me.mainPhoto, radius: 48),
           ),
           GestureDetector(
             onTap: _openEditProfile,
             child: Container(
-              padding: const EdgeInsets.all(7),
+              padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(
                 color: Colors.white,
                 shape: BoxShape.circle,
-                border: Border.all(color: kLine, width: 2),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x1A000000),
-                    blurRadius: 6,
-                    offset: Offset(0, 2),
-                  ),
-                ],
+                border: Border.all(color: kLine, width: 1.5),
               ),
-              child: const Icon(Icons.edit_rounded, size: 16, color: kBrand),
+              child: const Icon(Icons.edit_rounded, size: 15, color: kInk),
             ),
           ),
         ],
       ),
       const SizedBox(height: 10),
-      // Name, Age and Verification Badge
       Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
@@ -950,7 +938,10 @@ class _ProfileScreenState extends State<ProfileScreen>
             child: Text(
               '${me.name}, ${me.age}',
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+              style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.4),
             ),
           ),
           const SizedBox(width: 6),
@@ -961,7 +952,7 @@ class _ProfileScreenState extends State<ProfileScreen>
               child: Icon(
                 Icons.verified,
                 color: me.verified ? kBrand : kLine,
-                size: 24,
+                size: 20,
               ),
             ),
           ),
@@ -972,7 +963,7 @@ class _ProfileScreenState extends State<ProfileScreen>
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.location_on_outlined, size: 14, color: kMuted),
+            const Icon(Icons.location_on_outlined, size: 13, color: kMuted),
             const SizedBox(width: 3),
             Text(me.city,
                 style: const TextStyle(
@@ -980,8 +971,7 @@ class _ProfileScreenState extends State<ProfileScreen>
           ],
         ),
       ],
-      const SizedBox(height: 12),
-      // Action buttons: "Edit Profile" & "Preferences"
+      const SizedBox(height: 14),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 24),
         child: Row(
@@ -991,14 +981,13 @@ class _ProfileScreenState extends State<ProfileScreen>
                 style: OutlinedButton.styleFrom(
                   foregroundColor: kInk,
                   side: const BorderSide(color: kLine),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16)),
+                  shape: const StadiumBorder(),
                   padding: const EdgeInsets.symmetric(vertical: 10),
                 ),
-                icon: const Icon(Icons.edit_outlined, size: 17),
+                icon: const Icon(Icons.edit_outlined, size: 16),
                 label: const Text('Edit profile',
                     style:
-                        TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                        TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                 onPressed: _openEditProfile,
               ),
             ),
@@ -1008,14 +997,13 @@ class _ProfileScreenState extends State<ProfileScreen>
                 style: OutlinedButton.styleFrom(
                   foregroundColor: kInk,
                   side: const BorderSide(color: kLine),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16)),
+                  shape: const StadiumBorder(),
                   padding: const EdgeInsets.symmetric(vertical: 10),
                 ),
-                icon: const Icon(Icons.tune_rounded, size: 17),
+                icon: const Icon(Icons.tune_rounded, size: 16),
                 label: const Text('Preferences',
                     style:
-                        TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                        TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                 onPressed: _openPreferences,
               ),
             ),
@@ -1104,7 +1092,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         if (!photos.contains(url)) await Backend.deletePhotoFile(url);
       }
       if (mounted) {
-        toast(context, 'Profile saved successfully! ✨');
+        toast(context, 'Profile saved');
         Navigator.pop(context, true);
       }
     } catch (e) {
@@ -1211,7 +1199,7 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
       final fresh = await Backend.getMe();
       if (fresh != null) widget.pool.load(fresh);
       if (mounted) {
-        toast(context, 'Preferences updated! ✨');
+        toast(context, 'Preferences updated');
         Navigator.pop(context, true);
       }
     } catch (e) {

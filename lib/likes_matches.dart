@@ -167,32 +167,18 @@ class _LikesScreenState extends State<LikesScreen> {
 
     return Container(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
-        border: item.spark
-            ? Border.all(color: kBrand, width: 2)
-            : Border.all(color: kLine),
-        boxShadow: [
-          BoxShadow(
-            color: item.spark
-                ? kBrand.withOpacity(0.2)
-                : const Color(0x0A000000),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: kLine),
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(17),
         child: Stack(
           fit: StackFit.expand,
           children: [
-            // Clickable Photo Area
             GestureDetector(
               onTap: () => _open(item),
               child: NetImage(url: u.mainPhoto),
             ),
-
-            // Gradient Overlay
             IgnorePointer(
               child: DecoratedBox(
                 decoration: BoxDecoration(
@@ -202,54 +188,40 @@ class _LikesScreenState extends State<LikesScreen> {
                     colors: [
                       Colors.transparent,
                       Colors.transparent,
-                      Colors.black.withOpacity(0.75),
-                      Colors.black.withOpacity(0.92),
+                      Colors.black.withOpacity(0.72),
+                      Colors.black.withOpacity(0.90),
                     ],
                     stops: const [0.0, 0.45, 0.75, 1.0],
                   ),
                 ),
               ),
             ),
-
-            // VIP Spark Badge
             if (item.spark)
               Positioned(
                 top: 10,
                 left: 10,
                 child: Container(
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [kBrand, kBrandOrange],
-                    ),
-                    borderRadius: BorderRadius.circular(16),
-                    boxShadow: [
-                      BoxShadow(
-                        color: kBrand.withOpacity(0.4),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
+                    color: kBrand,
+                    borderRadius: BorderRadius.circular(14),
                   ),
                   child: const Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.auto_awesome, size: 13, color: Colors.white),
+                      Icon(Icons.auto_awesome, size: 12, color: Colors.white),
                       SizedBox(width: 4),
                       Text('Spark',
                           style: TextStyle(
                             color: Colors.white,
                             fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.3,
+                            fontWeight: FontWeight.w700,
                           )),
                     ],
                   ),
                 ),
               ),
-
-            // User Info & Quick Action Buttons at Bottom
             Positioned(
               left: 10,
               right: 10,
@@ -273,7 +245,7 @@ class _LikesScreenState extends State<LikesScreen> {
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   color: Colors.white,
-                                  fontWeight: FontWeight.w800,
+                                  fontWeight: FontWeight.w700,
                                   fontSize: 15,
                                 ),
                               ),
@@ -281,7 +253,7 @@ class _LikesScreenState extends State<LikesScreen> {
                             if (u.verified) ...[
                               const SizedBox(width: 4),
                               const Icon(Icons.verified,
-                                  size: 15, color: kBrand),
+                                  size: 14, color: kBrand),
                             ],
                           ],
                         ),
@@ -292,7 +264,7 @@ class _LikesScreenState extends State<LikesScreen> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: Colors.white.withOpacity(0.8),
+                              color: Colors.white.withOpacity(0.78),
                               fontSize: 11,
                               fontWeight: FontWeight.w500,
                             ),
@@ -302,60 +274,43 @@ class _LikesScreenState extends State<LikesScreen> {
                     ),
                   ),
                   const SizedBox(height: 8),
-
-                  // Quick Action Buttons
                   Row(
                     children: [
-                      // Pass Button
                       Expanded(
                         child: GestureDetector(
                           onTap: isWorking ? null : () => _pass(u),
                           child: Container(
-                            height: 36,
+                            height: 34,
                             decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.2),
-                              borderRadius: BorderRadius.circular(18),
-                              border: Border.all(
-                                color: Colors.white.withOpacity(0.3),
-                              ),
+                              color: Colors.white.withOpacity(0.18),
+                              borderRadius: BorderRadius.circular(17),
                             ),
                             child: const Center(
                               child: Icon(
                                 Icons.close_rounded,
                                 color: Colors.white,
-                                size: 18,
+                                size: 17,
                               ),
                             ),
                           ),
                         ),
                       ),
                       const SizedBox(width: 8),
-
-                      // Like Back Button
                       Expanded(
                         flex: 2,
                         child: GestureDetector(
                           onTap: isWorking ? null : () => _likeBack(u),
                           child: Container(
-                            height: 36,
+                            height: 34,
                             decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                colors: [kBrand, kBrandOrange],
-                              ),
-                              borderRadius: BorderRadius.circular(18),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: kBrand.withOpacity(0.4),
-                                  blurRadius: 6,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ],
+                              color: kBrand,
+                              borderRadius: BorderRadius.circular(17),
                             ),
                             child: Center(
                               child: isWorking
                                   ? const SizedBox(
-                                      width: 16,
-                                      height: 16,
+                                      width: 15,
+                                      height: 15,
                                       child: CircularProgressIndicator(
                                         strokeWidth: 2,
                                         color: Colors.white,
@@ -368,14 +323,14 @@ class _LikesScreenState extends State<LikesScreen> {
                                         Icon(
                                           Icons.favorite_rounded,
                                           color: Colors.white,
-                                          size: 16,
+                                          size: 14,
                                         ),
                                         SizedBox(width: 5),
                                         Text(
                                           'Match',
                                           style: TextStyle(
                                             color: Colors.white,
-                                            fontWeight: FontWeight.w800,
+                                            fontWeight: FontWeight.w700,
                                             fontSize: 12,
                                           ),
                                         ),
@@ -422,53 +377,41 @@ class _LikesScreenState extends State<LikesScreen> {
     } else {
       body = RefreshIndicator(
         onRefresh: _load,
-        child: Column(
-          children: [
-            // Subtitle banner
-            Container(
-              margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: kSoft,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: kLine),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.favorite_rounded, color: kBrand, size: 18),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      '${l.length} ${l.length == 1 ? "person" : "people"} liked you! Match to start chatting.',
-                      style: TextStyle(
-                        color: kInk.withOpacity(0.85),
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: GridView.builder(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  mainAxisSpacing: 14,
-                  crossAxisSpacing: 14,
-                  childAspectRatio: 0.68,
-                ),
-                itemCount: l.length,
-                itemBuilder: (_, i) => _card(l[i]),
-              ),
-            ),
-          ],
+        child: GridView.builder(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
+            childAspectRatio: 0.68,
+          ),
+          itemCount: l.length,
+          itemBuilder: (_, i) => _card(l[i]),
         ),
       );
     }
     return Column(children: [
-      screenTitle('Likes You'),
+      screenTitle(
+        'Likes You',
+        trailing: (l != null && l.isNotEmpty)
+            ? Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: kBrandSoft,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Text(
+                  '${l.length}',
+                  style: const TextStyle(
+                    color: kBrand,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              )
+            : null,
+      ),
       Expanded(child: body),
     ]);
   }
@@ -515,26 +458,29 @@ class _MatchesScreenState extends State<MatchesScreen> {
                 body: 'When a like is mutual, you can start chatting here.',
               );
             }
-            return ListView.separated(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            return ListView.builder(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
               itemCount: list.length,
-              separatorBuilder: (_, __) => const Divider(color: kLine),
               itemBuilder: (_, i) {
                 final m = list[i];
                 final name = m.otherName(me.uid);
                 final mine = m.lastSender == me.uid;
                 return ListTile(
-                  contentPadding: EdgeInsets.zero,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 4),
                   leading: Avatar(url: m.otherPhoto(me.uid), radius: 28),
                   title: Text(name,
-                      style: const TextStyle(fontWeight: FontWeight.w700)),
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w700, fontSize: 16)),
                   subtitle: Text(
                     m.lastMessage.isEmpty
                         ? 'Say hello'
                         : (mine ? 'You: ${m.lastMessage}' : m.lastMessage),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: kMuted, fontSize: 13.5),
                   ),
+                  trailing: const Icon(Icons.chevron_right_rounded,
+                      color: kMuted, size: 20),
                   onTap: () => Navigator.push(
                     context,
                     MaterialPageRoute<void>(
@@ -646,17 +592,25 @@ class _ChatScreenState extends State<ChatScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
           color: mine ? kBrand : kSoft,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.only(
+            topLeft: const Radius.circular(18),
+            topRight: const Radius.circular(18),
+            bottomLeft: Radius.circular(mine ? 18 : 4),
+            bottomRight: Radius.circular(mine ? 4 : 18),
+          ),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.end,
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(m.text,
-                style: TextStyle(color: mine ? Colors.white : kInk)),
+                style: TextStyle(
+                    color: mine ? Colors.white : kInk,
+                    fontSize: 15,
+                    height: 1.3)),
             if (m.at != null)
               Padding(
-                padding: const EdgeInsets.only(top: 2),
+                padding: const EdgeInsets.only(top: 3),
                 child: Text(_hm(m.at!),
                     style: TextStyle(
                         fontSize: 10,
@@ -698,11 +652,15 @@ class _ChatScreenState extends State<ChatScreen> {
       body: Column(children: [
         Container(
           width: double.infinity,
-          color: kSoft,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          decoration: const BoxDecoration(
+            color: kSoft,
+            border: Border(bottom: BorderSide(color: kLine)),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
           child: const Text(
-            'Be kind and respectful. Never send money or share OTPs. Meet in a public place first. You can stop any conversation at any time.',
-            style: TextStyle(fontSize: 12, color: kMuted),
+            'Stay safe: never share OTPs or send money. Meet in public first.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 11.5, color: kMuted),
           ),
         ),
         Expanded(
@@ -748,18 +706,23 @@ class _ChatScreenState extends State<ChatScreen> {
           child: Row(
             children: [
               for (final prompt in const [
-                'Hey! How has your day been? 😊',
-                'Coffee or drinks this weekend? ☕',
-                'Loved your profile! ✨',
-                'What is your go-to weekend vibe? 🍕',
+                'Hey! How has your day been?',
+                'Coffee or drinks this weekend?',
+                'Loved your profile',
+                'What is your go-to weekend vibe?',
               ])
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: ActionChip(
+                    visualDensity: VisualDensity.compact,
                     backgroundColor: kSoft,
                     side: const BorderSide(color: kLine),
+                    shape: const StadiumBorder(),
                     label: Text(prompt,
-                        style: const TextStyle(fontSize: 12, color: kInk)),
+                        style: const TextStyle(
+                            fontSize: 12,
+                            color: kInk,
+                            fontWeight: FontWeight.w500)),
                     onPressed: () => _send(prompt),
                   ),
                 ),

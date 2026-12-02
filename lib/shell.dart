@@ -98,18 +98,13 @@ class _ShellState extends State<Shell> {
           padding: const EdgeInsets.all(5),
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(36),
+            borderRadius: BorderRadius.circular(32),
             border: Border.all(color: kLine),
             boxShadow: const [
               BoxShadow(
-                color: Color(0x14000000),
-                blurRadius: 20,
-                offset: Offset(0, 8),
-              ),
-              BoxShadow(
-                color: Color(0x08FD3C87),
-                blurRadius: 10,
-                offset: Offset(0, 2),
+                color: Color(0x0D000000),
+                blurRadius: 16,
+                offset: Offset(0, 4),
               ),
             ],
           ),
@@ -119,41 +114,21 @@ class _ShellState extends State<Shell> {
               return Stack(
                 alignment: Alignment.centerLeft,
                 children: [
-                  // Animated sliding background pill indicator
                   AnimatedPositioned(
-                    duration: const Duration(milliseconds: 280),
+                    duration: const Duration(milliseconds: 240),
                     curve: Curves.easeOutCubic,
                     left: tab * itemWidth,
                     top: 0,
                     bottom: 0,
                     width: itemWidth,
                     child: Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+                      margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
                       decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [
-                            Color(0xFFFFEFF5),
-                            Color(0xFFFFE5F0),
-                          ],
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                        ),
-                        borderRadius: BorderRadius.circular(28),
-                        border: Border.all(
-                          color: kBrand.withOpacity(0.20),
-                          width: 1,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: kBrand.withOpacity(0.10),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
+                        color: kBrandSoft,
+                        borderRadius: BorderRadius.circular(26),
                       ),
                     ),
                   ),
-                  // Row of navigation items
                   Row(
                     children: [
                       _item(0, Icons.explore_outlined, Icons.explore_rounded, 'Discover'),
@@ -188,20 +163,17 @@ class _ShellState extends State<Shell> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // Icon with bounce scale & animated switcher between outline & filled
               AnimatedScale(
-                scale: sel ? 1.15 : 1.0,
-                duration: const Duration(milliseconds: 260),
-                curve: Curves.easeOutBack,
+                scale: sel ? 1.06 : 1.0,
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
                 child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 200),
-                  transitionBuilder: (child, anim) =>
-                      ScaleTransition(scale: anim, child: child),
+                  duration: const Duration(milliseconds: 160),
                   child: Icon(
                     sel ? activeIcon : inactiveIcon,
                     key: ValueKey<bool>(sel),
-                    size: 22,
-                    color: sel ? kBrand : kInk.withOpacity(0.65),
+                    size: 21,
+                    color: sel ? kBrand : kInk.withOpacity(0.60),
                   ),
                 ),
               ),

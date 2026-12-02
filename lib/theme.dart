@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 
-const kBrand = Color(0xFFFD3C87); // Hot Pink matching Hookin logo
-const kBrandOrange = Color(0xFFFF5E97); // Radiant Rose companion
-const kBrandSoft = Color(0xFFFFEFF5); // Soft Pink Tint
-const kInk = Color(0xFF14161D);
-const kMuted = Color(0xFF757A86);
-const kSoft = Color(0xFFF4F5F8);
+const kBrand = Color(0xFFFD3C87); // Primary accent
+const kBrandOrange = Color(0xFFFF5E97); // Secondary rose
+const kBrandSoft = Color(0xFFFFEFF5); // Soft pink tint
+const kInk = Color(0xFF111318);
+const kMuted = Color(0xFF6B707B);
+const kSoft = Color(0xFFF5F6F8);
 const kBg = Color(0xFFFFFFFF);
-const kLine = Color(0xFFE8EAEF);
+const kLine = Color(0xFFE9EBEF);
 
 ThemeData buildTheme() {
   final scheme = ColorScheme.fromSeed(
@@ -26,9 +26,17 @@ ThemeData buildTheme() {
       iconTheme: IconThemeData(color: kInk),
       titleTextStyle: TextStyle(
         color: kInk,
-        fontSize: 18,
+        fontSize: 17,
         fontWeight: FontWeight.w700,
+        letterSpacing: -0.3,
       ),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: kInk,
+      contentTextStyle: const TextStyle(
+          color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w500),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: Colors.white,
@@ -46,6 +54,10 @@ InputDecoration inputDeco(String label, {String? hint}) => InputDecoration(
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
         borderSide: BorderSide.none,
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: kInk, width: 1.2),
       ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
     );

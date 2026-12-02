@@ -204,30 +204,33 @@ class EmptyState extends StatelessWidget {
         padding: const EdgeInsets.all(32),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Container(
-            width: 120,
-            height: 120,
+            width: 84,
+            height: 84,
             decoration:
                 const BoxDecoration(color: kSoft, shape: BoxShape.circle),
-            child: Icon(icon, size: 52, color: kBrand),
+            child: Icon(icon, size: 36, color: kBrand),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 20),
           Text(title,
               textAlign: TextAlign.center,
-              style:
-                  const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+              style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.3)),
           const SizedBox(height: 8),
           Text(body,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: kMuted, fontSize: 15)),
+              style: const TextStyle(color: kMuted, fontSize: 14, height: 1.4)),
           if (cta != null) ...[
-            const SizedBox(height: 24),
+            const SizedBox(height: 22),
             FilledButton(
               style: FilledButton.styleFrom(
                   backgroundColor: kInk,
-                  minimumSize: const Size(220, 50),
+                  minimumSize: const Size(200, 48),
                   shape: const StadiumBorder()),
               onPressed: onCta,
-              child: Text(cta!),
+              child: Text(cta!,
+                  style: const TextStyle(fontWeight: FontWeight.w600)),
             ),
           ],
         ]),
@@ -237,10 +240,13 @@ class EmptyState extends StatelessWidget {
 }
 
 Widget screenTitle(String t, {Widget? trailing}) => Padding(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
       child: Row(children: [
         Text(t,
-            style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800)),
+            style: const TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.7)),
         const Spacer(),
         if (trailing != null) trailing,
       ]),
@@ -537,7 +543,7 @@ class ProfileBody extends StatelessWidget {
         child: AspectRatio(
           aspectRatio: 4 / 5,
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(22),
+            borderRadius: BorderRadius.circular(18),
             child: Stack(fit: StackFit.expand, children: [
               NetImage(url: url),
               Positioned(
@@ -549,25 +555,32 @@ class ProfileBody extends StatelessWidget {
 
   Widget _prompt(Prompt p) => Container(
         margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.fromLTRB(18, 18, 14, 18),
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: kLine),
+          color: kSoft,
+          borderRadius: BorderRadius.circular(18),
         ),
         child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(p.q, style: const TextStyle(color: kMuted, fontSize: 13)),
-                const SizedBox(height: 6),
+                Text(p.q,
+                    style: const TextStyle(
+                        color: kMuted,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600)),
+                const SizedBox(height: 8),
                 Text(p.a,
                     style: const TextStyle(
-                        fontSize: 22, fontWeight: FontWeight.w700, height: 1.2)),
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.3,
+                        height: 1.25)),
               ],
             ),
           ),
+          const SizedBox(width: 12),
           LikeButton(onTap: onLike),
         ]),
       );
@@ -578,24 +591,25 @@ class ProfileBody extends StatelessWidget {
         ? user.photos.length
         : user.prompts.length;
     final children = <Widget>[
-      Row(children: [
+      Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
         Flexible(
-          child: Text(user.name,
+          child: Text('${user.name}, ${user.age}',
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
+              style: const TextStyle(
+                  fontSize: 28,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.6)),
         ),
-        const SizedBox(width: 8),
-        Text('${user.age}',
-            style: const TextStyle(fontSize: 20, color: kMuted)),
         if (user.verified) ...[
           const SizedBox(width: 6),
-          const Icon(Icons.verified, color: kBrand, size: 22),
+          const Icon(Icons.verified, color: kBrand, size: 20),
         ],
       ]),
-      const SizedBox(height: 2),
-      Text('${user.city}  •  ${intentLabel(user.intent)}',
-          style: const TextStyle(color: kMuted)),
-      const SizedBox(height: 12),
+      const SizedBox(height: 4),
+      Text('${user.city} · ${intentLabel(user.intent)}',
+          style: const TextStyle(
+              color: kMuted, fontSize: 14, fontWeight: FontWeight.w500)),
+      const SizedBox(height: 14),
     ];
     for (var i = 0; i < n; i++) {
       if (i < user.photos.length) children.add(_photo(user.photos[i]));
