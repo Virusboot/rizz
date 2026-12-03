@@ -477,19 +477,50 @@ class _MatchesScreenState extends State<MatchesScreen> {
                 final m = list[i];
                 final name = m.otherName(me.uid);
                 final mine = m.lastSender == me.uid;
+                final yourTurn = !mine;
                 return ListTile(
                   contentPadding: const EdgeInsets.symmetric(vertical: 4),
                   leading: Avatar(url: m.otherPhoto(me.uid), radius: 28),
-                  title: Text(name,
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w700, fontSize: 16)),
+                  title: Row(
+                    children: [
+                      Flexible(
+                        child: Text(name,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                fontWeight: FontWeight.w700, fontSize: 16)),
+                      ),
+                      if (yourTurn) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: kBrandSoft,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Text(
+                            'Your turn',
+                            style: TextStyle(
+                              color: kBrand,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                   subtitle: Text(
                     m.lastMessage.isEmpty
                         ? 'Say hello'
                         : (mine ? 'You: ${m.lastMessage}' : m.lastMessage),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: kMuted, fontSize: 13.5),
+                    style: TextStyle(
+                      color: yourTurn ? kInk : kMuted,
+                      fontWeight: yourTurn ? FontWeight.w600 : FontWeight.w400,
+                      fontSize: 13.5,
+                    ),
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded,
                       color: kMuted, size: 20),

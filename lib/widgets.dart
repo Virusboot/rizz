@@ -533,77 +533,131 @@ class _PromptEditorState extends State<PromptEditor> {
 
 // ------------------------------------------------------------ profile view
 
-/// Bottom sheet allowing the user to attach an optional comment with a Like.
-Future<String?> showCommentLikeSheet(
+class CommentLikeResult {
+  final String comment;
+  final bool spark;
+  const CommentLikeResult(this.comment, this.spark);
+}
+
+/// Bottom sheet allowing the user to attach an optional comment (and optionally
+/// upgrade to a Spark) when liking a photo or prompt.
+Future<CommentLikeResult?> showCommentLikeSheet(
   BuildContext context, {
   required AppUser user,
   String? targetTitle,
+  bool canSpark = false,
 }) async {
   final ctrl = TextEditingController();
-  final res = await showModalBottomSheet<String>(
+  var useSpark = false;
+  final res = await showModalBottomSheet<CommentLikeResult>(
     context: context,
     backgroundColor: Colors.white,
     isScrollControlled: true,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
-    builder: (ctx) => Padding(
-      padding: EdgeInsets.fromLTRB(
-          20, 16, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              margin: const EdgeInsets.only(bottom: 16),
-              decoration: BoxDecoration(
-                color: kLine,
-                borderRadius: BorderRadius.circular(2),
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setModalState) => Padding(
+        padding: EdgeInsets.fromLTRB(
+            20, 16, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 16),
+                decoration: BoxDecoration(
+                  color: kLine,
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
             ),
-          ),
-          Text(
-            'Like ${user.name}',
-            style: const TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.4),
-          ),
-          if (targetTitle != null && targetTitle.isNotEmpty) ...[
-            const SizedBox(height: 4),
             Text(
-              targetTitle,
+              'Like ${user.name}',
+              style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.4),
+            ),
+            if (targetTitle != null && targetTitle.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                targetTitle,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: kMuted, fontSize: 13),
+              ),
+            ],
+            const SizedBox(height: 14),
+            TextField(
+              controller: ctrl,
+              autofocus: true,
+              maxLength: 160,
               maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: kMuted, fontSize: 13),
+              minLines: 1,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: inputDeco('Add a comment (optional)',
+                  hint: 'Say something thoughtful'),
+            ),
+            if (canSpark) ...[
+              const SizedBox(height: 4),
+              InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => setModalState(() => useSpark = !useSpark),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: useSpark ? kBrandSoft : kSoft,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                        color: useSpark ? kBrand.withOpacity(0.35) : kLine),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.auto_awesome,
+                          size: 18, color: useSpark ? kBrand : kMuted),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Send as Spark (pins you to top of Likes)',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: useSpark ? kBrand : kInk,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        useSpark
+                            ? Icons.check_circle_rounded
+                            : Icons.radio_button_unchecked,
+                        size: 20,
+                        color: useSpark ? kBrand : kMuted,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 16),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: kBrand,
+                minimumSize: const Size.fromHeight(48),
+                shape: const StadiumBorder(),
+              ),
+              onPressed: () => Navigator.pop(
+                  ctx, CommentLikeResult(ctrl.text.trim(), useSpark)),
+              child: Text(useSpark ? 'Send Spark' : 'Send Like',
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w700, fontSize: 15)),
             ),
           ],
-          const SizedBox(height: 14),
-          TextField(
-            controller: ctrl,
-            autofocus: true,
-            maxLength: 160,
-            maxLines: 2,
-            minLines: 1,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: inputDeco('Add a comment (optional)',
-                hint: 'Say something thoughtful...'),
-          ),
-          const SizedBox(height: 12),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: kBrand,
-              minimumSize: const Size.fromHeight(48),
-              shape: const StadiumBorder(),
-            ),
-            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-            child: const Text('Send Like',
-                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-          ),
-        ],
+        ),
       ),
     ),
   );
@@ -679,117 +733,136 @@ class ProfileBody extends StatelessWidget {
         ]),
       );
 
-  Widget _detailPill(IconData icon, String text) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: kSoft,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: kLine),
-        ),
+  Widget _vitalsStrip() {
+    final items = <(IconData, String)>[
+      (Icons.cake_outlined, '${user.age}'),
+      if (user.height.isNotEmpty) (Icons.straighten_rounded, user.height),
+      if (user.city.isNotEmpty) (Icons.location_on_outlined, user.city),
+      (Icons.favorite_border_rounded, intentLabel(user.intent)),
+      if (user.occupation.isNotEmpty)
+        (Icons.work_outline_rounded, user.occupation),
+      if (user.education.isNotEmpty) (Icons.school_outlined, user.education),
+    ];
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: kLine),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 14, color: kMuted),
-            const SizedBox(width: 5),
-            Text(text,
+            for (var i = 0; i < items.length; i++) ...[
+              if (i > 0)
+                Container(
+                  width: 1,
+                  height: 18,
+                  margin: const EdgeInsets.symmetric(horizontal: 12),
+                  color: kLine,
+                ),
+              Icon(items[i].$1, size: 16, color: kMuted),
+              const SizedBox(width: 6),
+              Text(
+                items[i].$2,
                 style: const TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: kInk)),
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: kInk,
+                ),
+              ),
+            ],
           ],
         ),
-      );
+      ),
+    );
+  }
+
+  Widget _interestsRow() {
+    if (user.interests.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final tag in user.interests)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: kSoft,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Text(
+                tag,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: kInk,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final n = user.photos.length > user.prompts.length
         ? user.photos.length
         : user.prompts.length;
-    final hasDetails = user.occupation.isNotEmpty ||
-        user.education.isNotEmpty ||
-        user.height.isNotEmpty;
     final children = <Widget>[
-      Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-        Flexible(
-          child: Text('${user.name}, ${user.age}',
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.6)),
-        ),
-        if (user.verified) ...[
-          const SizedBox(width: 6),
-          const Icon(Icons.verified, color: kBrand, size: 20),
-        ],
-        if (matchPercent != null) ...[
-          const Spacer(),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: kBrandSoft,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Text(
-              '$matchPercent% match',
-              style: const TextStyle(
-                color: kBrand,
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
+      Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+          Flexible(
+            child: Text(user.name,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.6)),
           ),
-        ],
-      ]),
-      const SizedBox(height: 4),
-      Text('${user.city} · ${intentLabel(user.intent)}',
-          style: const TextStyle(
-              color: kMuted, fontSize: 14, fontWeight: FontWeight.w500)),
-      if (hasDetails) ...[
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            if (user.occupation.isNotEmpty)
-              _detailPill(Icons.work_outline_rounded, user.occupation),
-            if (user.education.isNotEmpty)
-              _detailPill(Icons.school_outlined, user.education),
-            if (user.height.isNotEmpty)
-              _detailPill(Icons.straighten_rounded, user.height),
+          if (user.verified) ...[
+            const SizedBox(width: 6),
+            const Icon(Icons.verified, color: kBrand, size: 20),
           ],
-        ),
-      ],
-      if (user.interests.isNotEmpty) ...[
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            for (final tag in user.interests)
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: kLine),
-                ),
-                child: Text(
-                  tag,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    color: kInk,
-                  ),
+          if (matchPercent != null) ...[
+            const Spacer(),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: kBrandSoft,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Text(
+                '$matchPercent% match',
+                style: const TextStyle(
+                  color: kBrand,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
+            ),
           ],
-        ),
-      ],
-      const SizedBox(height: 14),
+        ]),
+      ),
     ];
-    for (var i = 0; i < n; i++) {
+
+    if (user.photos.isNotEmpty) {
+      children.add(_photo(user.photos[0]));
+    }
+    children.add(_vitalsStrip());
+    children.add(_interestsRow());
+    if (user.prompts.isNotEmpty) {
+      children.add(_prompt(user.prompts[0]));
+    }
+
+    for (var i = 1; i < n; i++) {
       if (i < user.photos.length) children.add(_photo(user.photos[i]));
       if (i < user.prompts.length) children.add(_prompt(user.prompts[i]));
     }

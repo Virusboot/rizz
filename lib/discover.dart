@@ -52,12 +52,16 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     return true;
   }
 
-  Future<void> _like(AppUser u, {String? comment}) async {
+  Future<void> _like(AppUser u, {bool spark = false, String? comment}) async {
     if (busy) return;
     setState(() => busy = true);
     try {
-      final matchId = await Backend.like(widget.me, u, comment: comment);
+      final matchId =
+          await Backend.like(widget.me, u, spark: spark, comment: comment);
       widget.pool.removeUser(u.uid);
+      if (spark && mounted) {
+        toast(context, 'Spark sent to ${u.name}');
+      }
       if (matchId != null && mounted) {
         await showMatchDialog(context,
             me: widget.me, other: u, matchId: matchId);
@@ -70,13 +74,18 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
   Future<void> _likeWithComment(AppUser u, String? target) async {
     if (busy) return;
-    final note = await showCommentLikeSheet(
+    final res = await showCommentLikeSheet(
       context,
       user: u,
       targetTitle: target,
+      canSpark: widget.me.canSpark,
     );
-    if (note == null || !mounted) return;
-    await _like(u, comment: note.isEmpty ? null : note);
+    if (res == null || !mounted) return;
+    await _like(
+      u,
+      spark: res.spark,
+      comment: res.comment.isEmpty ? null : res.comment,
+    );
   }
 
   Future<void> _pass(AppUser u) async {
