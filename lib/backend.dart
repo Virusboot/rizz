@@ -404,18 +404,24 @@ class Backend {
     final rnd = Random();
     final scored = <MapEntry<AppUser, double>>[];
     DocumentSnapshot<Json>? cursor;
-    for (var page = 0; page < 5; page++) {
-      var pq = q.limit(300);
-      if (cursor != null) pq = pq.startAfterDocument(cursor);
-      final snap = await pq.get();
-      for (final d in snap.docs) {
-        if (exclude.contains(d.id)) continue;
-        final u = AppUser.fromDoc(d);
-        if (!_eligible(me, u)) continue;
-        scored.add(MapEntry(u, _score(me, u) + rnd.nextDouble() * 2));
+    try {
+      for (var page = 0; page < 5; page++) {
+        var pq = q.limit(300);
+        if (cursor != null) pq = pq.startAfterDocument(cursor);
+        final snap = await pq.get();
+        for (final d in snap.docs) {
+          if (exclude.contains(d.id)) continue;
+          final u = AppUser.fromDoc(d);
+          if (!_eligible(me, u)) continue;
+          scored.add(MapEntry(u, _score(me, u) + rnd.nextDouble() * 2));
+        }
+        if (snap.docs.length < 300 || scored.length >= 100) break;
+        cursor = snap.docs.last;
       }
-      if (snap.docs.length < 300 || scored.length >= 100) break;
-      cursor = snap.docs.last;
+    } on FirebaseException catch (e) {
+      if (e.code != 'failed-precondition' && e.code != 'permission-denied') {
+        rethrow;
+      }
     }
     scored.sort((a, b) => b.value.compareTo(a.value));
     final result = scored.map((e) => e.key).toList();
@@ -448,33 +454,39 @@ class Backend {
 
   /// People who liked me and I have not answered yet.
   static Future<List<LikeItem>> likesReceived([AppUser? me]) async {
-    final snap = await likes.where('to', isEqualTo: uid).get();
     final sets = await Future.wait<Set<String>>(
         [_blockedIds(), _likedIds(), _passedIds()]);
     final exclude = <String>{...sets[0], ...sets[1], ...sets[2]};
 
-    final docs = snap.docs
-        .where((d) => !exclude.contains(d.data()['from'] as String))
-        .toList();
-    docs.sort((a, b) {
-      final sa = (a.data()['spark'] ?? false) as bool;
-      final sb = (b.data()['spark'] ?? false) as bool;
-      if (sa != sb) return sa ? -1 : 1;
-      final ta = (a.data()['createdAt'] as Timestamp?)?.toDate();
-      final tb = (b.data()['createdAt'] as Timestamp?)?.toDate();
-      return (tb ?? DateTime.now()).compareTo(ta ?? DateTime.now());
-    });
-
-    final limited = docs.take(60).toList();
-    final people = await Future.wait<AppUser?>(
-        limited.map((d) => _safeUser(d.data()['from'] as String)));
     final out = <LikeItem>[];
-    for (var i = 0; i < limited.length; i++) {
-      final u = people[i];
-      if (u == null) continue;
-      final m = limited[i].data();
-      out.add(LikeItem(u, (m['spark'] ?? false) as bool,
-          (m['createdAt'] as Timestamp?)?.toDate()));
+    try {
+      final snap = await likes.where('to', isEqualTo: uid).get();
+      final docs = snap.docs
+          .where((d) => !exclude.contains(d.data()['from'] as String))
+          .toList();
+      docs.sort((a, b) {
+        final sa = (a.data()['spark'] ?? false) as bool;
+        final sb = (b.data()['spark'] ?? false) as bool;
+        if (sa != sb) return sa ? -1 : 1;
+        final ta = (a.data()['createdAt'] as Timestamp?)?.toDate();
+        final tb = (b.data()['createdAt'] as Timestamp?)?.toDate();
+        return (tb ?? DateTime.now()).compareTo(ta ?? DateTime.now());
+      });
+
+      final limited = docs.take(60).toList();
+      final people = await Future.wait<AppUser?>(
+          limited.map((d) => _safeUser(d.data()['from'] as String)));
+      for (var i = 0; i < limited.length; i++) {
+        final u = people[i];
+        if (u == null) continue;
+        final m = limited[i].data();
+        out.add(LikeItem(u, (m['spark'] ?? false) as bool,
+            (m['createdAt'] as Timestamp?)?.toDate()));
+      }
+    } on FirebaseException catch (e) {
+      if (e.code != 'failed-precondition' && e.code != 'permission-denied') {
+        rethrow;
+      }
     }
 
     // If fewer than 3 real likes, provide demo likes matching the user's preferences
@@ -531,6 +543,14 @@ class Backend {
     } on FirebaseException catch (e) {
       if (other.uid.startsWith('demo_')) {
         final id = matchIdFor(myId, other.uid);
+        try {
+          await likes.doc('${myId}_${other.uid}').set({
+            'from': myId,
+            'to': other.uid,
+            'spark': spark,
+            'createdAt': FieldValue.serverTimestamp(),
+          });
+        } catch (_) {}
         try {
           await matches.doc(id).set({
             'users': [myId, other.uid],

@@ -684,6 +684,7 @@ class _ProfileScreenState extends State<ProfileScreen>
         ],
       ),
     );
+    ctrl.dispose();
     if (pw == null || pw.isEmpty) return;
     try {
       await Backend.deleteAccount(pw);
