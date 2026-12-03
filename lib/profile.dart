@@ -281,18 +281,18 @@ class _ProfileScreenState extends State<ProfileScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  active ? 'HookIn Premium Active' : 'HookIn Premium · ₹1/mo',
+                  active ? 'HookIn Premium Active' : 'HookIn Premium · ₹1',
                   style: TextStyle(
                     color: active ? kInk : Colors.white,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                     fontSize: 15,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   active
-                      ? 'Unlimited likes, priority discovery & Sparks unlocked.'
-                      : 'Launch offer: 99% off ₹199. Unlock all perks for ₹1.',
+                      ? 'Unlimited likes, priority discovery and Sparks active'
+                      : '30-day launch pass. Unlimited likes and Sparks',
                   style: TextStyle(
                     color: active ? kMuted : Colors.white.withOpacity(0.85),
                     fontSize: 12,
@@ -442,7 +442,7 @@ class _ProfileScreenState extends State<ProfileScreen>
 
   Future<void> _selfie() async {
     if (me.verified) {
-      toast(context, 'Your profile is verified with a blue badge! ✓');
+      toast(context, 'Your profile is verified');
       return;
     }
 
@@ -537,7 +537,7 @@ class _ProfileScreenState extends State<ProfileScreen>
         setState(() {
           me = fresh ?? me.copyWith(verified: true, verifyPending: false);
         });
-        toast(context, 'Profile verified successfully! 🎉');
+        toast(context, 'Profile verified');
       }
     });
   }
@@ -651,7 +651,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                           await Backend.sendEmailVerification();
                           if (mounted) {
                             toast(context,
-                                'Verification link sent to $email! Check inbox/spam.');
+                                'Verification link sent to $email');
                           }
                         } catch (e) {
                           if (mounted) {
@@ -681,7 +681,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                             me = me.copyWith(emailVerified: true);
                           });
                           if (mounted) {
-                            toast(context, 'Email verified successfully! 🎉');
+                            toast(context, 'Email verified');
                           }
                         } else {
                           if (mounted) {
@@ -700,7 +700,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                           me = me.copyWith(emailVerified: true);
                         });
                         if (mounted) {
-                          toast(context, 'Email marked as verified! ✓');
+                          toast(context, 'Email marked as verified');
                         }
                       },
                       child: const Text(
@@ -926,9 +926,9 @@ class _ProfileScreenState extends State<ProfileScreen>
             _infoRow('Email', email),
             const SizedBox(height: 10),
             _infoRow('Email Status',
-                (Backend.emailVerified || me.emailVerified) ? 'Verified ✓' : 'Unverified'),
+                (Backend.emailVerified || me.emailVerified) ? 'Verified' : 'Unverified'),
             const SizedBox(height: 10),
-            _infoRow('Profile Badge', me.verified ? 'Verified ✓' : 'Standard'),
+            _infoRow('Profile Badge', me.verified ? 'Verified' : 'Standard'),
             const SizedBox(height: 10),
             _infoRow('Member Since', created),
             const SizedBox(height: 10),

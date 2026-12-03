@@ -27,8 +27,8 @@ Future<void> showMatchDialog(
           Avatar(url: other.mainPhoto, radius: 38),
         ]),
         const SizedBox(height: 18),
-        const Text("It's a match!",
-            style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
+        const Text("It's a match",
+            style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -0.4)),
         const SizedBox(height: 6),
         Text('You and ${other.name} like each other.',
             textAlign: TextAlign.center,
@@ -259,7 +259,7 @@ class _LikesScreenState extends State<LikesScreen> {
                         ),
                         if (item.comment != null &&
                             item.comment!.isNotEmpty) ...[
-                          const SizedBox(height: 3),
+                          const SizedBox(height: 4),
                           Text(
                             '"${item.comment!}"',
                             maxLines: 1,
@@ -267,7 +267,6 @@ class _LikesScreenState extends State<LikesScreen> {
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 11.5,
-                              fontStyle: FontStyle.italic,
                             ),
                           ),
                         ] else if (u.city.isNotEmpty) ...[

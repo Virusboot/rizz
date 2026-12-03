@@ -703,13 +703,13 @@ class Backend {
   }
 
   static final List<String> _demoReplies = [
-    "Hey! So good to connect with you! 😊 How's your day going?",
-    "Haha I love that! What are your favorite things to do on weekends?",
-    "Totally agree with you! By the way, coffee or tea? ☕",
-    "That sounds amazing! Tell me, what's your go-to weekend vibe?",
-    "Haha you seem really fun to chat with! What kind of music or movies do you like?",
-    "I was actually just thinking about that! Great minds think alike ✨",
-    "Such a good vibe! We should definitely share our favorite food spots sometime 🍕",
+    "Hey, good to connect with you. How's your day going?",
+    "I love that. What are your favorite things to do on weekends?",
+    "Totally agree with you. By the way, coffee or tea?",
+    "That sounds great. Tell me, what's your go-to weekend plan?",
+    "You seem really fun to talk to. What kind of music or movies do you like?",
+    "I was actually just thinking about that. Great minds think alike.",
+    "Such a good vibe. We should definitely share our favorite food spots sometime.",
   ];
 
   static void _scheduleDemoReply(
