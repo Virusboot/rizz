@@ -92,55 +92,24 @@ class _ShellState extends State<Shell> {
           ),
         ),
       ),
-      bottomNavigationBar: SafeArea(
-        child: Container(
-          margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(32),
-            border: Border.all(color: kLine),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x0D000000),
-                blurRadius: 16,
-                offset: Offset(0, 4),
-              ),
-            ],
-          ),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final itemWidth = constraints.maxWidth / 5;
-              return Stack(
-                alignment: Alignment.centerLeft,
-                children: [
-                  AnimatedPositioned(
-                    duration: const Duration(milliseconds: 240),
-                    curve: Curves.easeOutCubic,
-                    left: tab * itemWidth,
-                    top: 0,
-                    bottom: 0,
-                    width: itemWidth,
-                    child: Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: kBrandSoft,
-                        borderRadius: BorderRadius.circular(26),
-                      ),
-                    ),
-                  ),
-                  Row(
-                    children: [
-                      _item(0, Icons.explore_outlined, Icons.explore_rounded, 'Discover'),
-                      _item(1, Icons.auto_awesome_outlined, Icons.auto_awesome_rounded, 'Sparks'),
-                      _item(2, Icons.favorite_border_rounded, Icons.favorite_rounded, 'Likes'),
-                      _item(3, Icons.chat_bubble_outline_rounded, Icons.chat_bubble_rounded, 'Matches'),
-                      _item(4, Icons.person_outline_rounded, Icons.person_rounded, 'Profile'),
-                    ],
-                  ),
-                ],
-              );
-            },
+      bottomNavigationBar: Container(
+        decoration: const BoxDecoration(
+          color: kInk,
+          border: Border(top: BorderSide(color: Color(0xFF2B2023), width: 0.8)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: SizedBox(
+            height: 58,
+            child: Row(
+              children: [
+                _item(0, Icons.explore_outlined, Icons.explore_rounded, 'Discover'),
+                _item(1, Icons.auto_awesome_outlined, Icons.auto_awesome_rounded, 'Sparks'),
+                _item(2, Icons.favorite_border_rounded, Icons.favorite_rounded, 'Likes'),
+                _item(3, Icons.chat_bubble_outline_rounded, Icons.chat_bubble_rounded, 'Matches'),
+                _item(4, Icons.person_outline_rounded, Icons.person_rounded, 'Profile'),
+              ],
+            ),
           ),
         ),
       ),
@@ -150,47 +119,38 @@ class _ShellState extends State<Shell> {
   Widget _item(int i, IconData inactiveIcon, IconData activeIcon, String label) {
     final sel = tab == i;
     return Expanded(
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () {
-          if (tab != i) {
-            HapticFeedback.lightImpact();
-            setState(() => tab = i);
-          }
-        },
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Tooltip(
+        message: label,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            if (tab != i) {
+              HapticFeedback.selectionClick();
+              setState(() => tab = i);
+            }
+          },
           child: Column(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               AnimatedScale(
-                scale: sel ? 1.06 : 1.0,
-                duration: const Duration(milliseconds: 200),
+                scale: sel ? 1.08 : 1.0,
+                duration: const Duration(milliseconds: 180),
                 curve: Curves.easeOutCubic,
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 160),
-                  child: Icon(
-                    sel ? activeIcon : inactiveIcon,
-                    key: ValueKey<bool>(sel),
-                    size: 21,
-                    color: sel ? kBrand : kInk.withOpacity(0.60),
-                  ),
+                child: Icon(
+                  sel ? activeIcon : inactiveIcon,
+                  size: 24,
+                  color: sel ? Colors.white : const Color(0xFF8C8184),
                 ),
               ),
-              const SizedBox(height: 3),
-              // Label with animated font weight and color
-              AnimatedDefaultTextStyle(
-                duration: const Duration(milliseconds: 200),
-                style: TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: sel ? FontWeight.w700 : FontWeight.w500,
-                  color: sel ? kBrand : kMuted,
-                  letterSpacing: sel ? 0.1 : 0,
-                ),
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+              const SizedBox(height: 5),
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOutCubic,
+                width: sel ? 4 : 0,
+                height: 4,
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
                 ),
               ),
             ],
