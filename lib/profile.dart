@@ -163,6 +163,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     final s = _strength();
     final tips = _tips();
     return ListView(padding: const EdgeInsets.all(16), children: [
+      _premiumCard(),
       Container(
         padding: const EdgeInsets.all(18),
         margin: const EdgeInsets.only(bottom: 12),
@@ -250,6 +251,191 @@ class _ProfileScreenState extends State<ProfileScreen>
             : 'Your next free Spark is in ${me.sparkDaysLeft} day(s).',
       ),
     ]);
+  }
+
+  Widget _premiumCard() {
+    final active = me.premiumActive;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: active ? kBrandSoft : kBrand,
+        borderRadius: BorderRadius.circular(18),
+        border: active ? Border.all(color: kBrand.withOpacity(0.25)) : null,
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: active ? kBrand : Colors.white.withOpacity(0.15),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Icon(Icons.workspace_premium_rounded,
+                color: Colors.white, size: 24),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  active ? 'HookIn Premium Active' : 'HookIn Premium · ₹1/mo',
+                  style: TextStyle(
+                    color: active ? kInk : Colors.white,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  active
+                      ? 'Unlimited likes, priority discovery & Sparks unlocked.'
+                      : 'Launch offer: 99% off ₹199. Unlock all perks for ₹1.',
+                  style: TextStyle(
+                    color: active ? kMuted : Colors.white.withOpacity(0.85),
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (!active) ...[
+            const SizedBox(width: 8),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: kBrand,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                shape: const StadiumBorder(),
+              ),
+              onPressed: _openPremiumSheet,
+              child: const Text('₹1',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openPremiumSheet() async {
+    final subscribe = await showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: Colors.white,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 18),
+                  decoration: BoxDecoration(
+                    color: kLine,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: kBrandSoft,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: const Icon(Icons.workspace_premium_rounded,
+                        color: kBrand, size: 28),
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'HookIn Premium',
+                          style: TextStyle(
+                              fontSize: 21,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.4),
+                        ),
+                        Text(
+                          'Launch Offer · ₹1 for 30 days',
+                          style: TextStyle(
+                              color: kBrand,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              for (final perk in const [
+                'Unlimited daily Likes & Comments',
+                'See everyone who liked you immediately',
+                'Priority placement in Discover & Standouts',
+                '5 Free Sparks & Boosts included',
+              ])
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.check_circle_rounded,
+                          color: kBrand, size: 18),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(perk,
+                            style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: kInk)),
+                      ),
+                    ],
+                  ),
+                ),
+              const SizedBox(height: 16),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: kBrand,
+                  minimumSize: const Size.fromHeight(52),
+                  shape: const StadiumBorder(),
+                ),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Unlock HookIn Premium — ₹1',
+                    style:
+                        TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+              ),
+              const SizedBox(height: 6),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Not now', style: TextStyle(color: kMuted)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (subscribe == true) {
+      await _run(() async {
+        await Backend.activateLaunchPremium();
+        await _reloadPool();
+      }, done: 'HookIn Premium (₹1 Launch Pass) activated');
+    }
   }
 
   // --------------------------------------------------------------- safety
@@ -1050,15 +1236,25 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       TextEditingController(text: widget.me.name);
   late final TextEditingController city =
       TextEditingController(text: widget.me.city);
+  late final TextEditingController occupation =
+      TextEditingController(text: widget.me.occupation);
+  late final TextEditingController education =
+      TextEditingController(text: widget.me.education);
+  late final TextEditingController height =
+      TextEditingController(text: widget.me.height);
   late LookingFor intent = widget.me.intent;
   late List<String> photos = [...widget.me.photos];
   late List<Prompt> prompts = [...widget.me.prompts];
+  late List<String> interests = [...widget.me.interests];
   bool saving = false;
 
   @override
   void dispose() {
     name.dispose();
     city.dispose();
+    occupation.dispose();
+    education.dispose();
+    height.dispose();
     super.dispose();
   }
 
@@ -1087,6 +1283,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         intent: intent,
         prompts: prompts,
         photos: photos,
+        occupation: occupation.text,
+        education: education.text,
+        height: height.text,
+        interests: interests,
       );
       // Remove files that are no longer used.
       for (final url in widget.me.photos) {
@@ -1144,6 +1344,68 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           maxLength: 40,
           textCapitalization: TextCapitalization.words,
           decoration: inputDeco('City'),
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: occupation,
+          maxLength: 40,
+          textCapitalization: TextCapitalization.words,
+          decoration: inputDeco('Occupation', hint: 'e.g. Product Designer'),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: education,
+                maxLength: 40,
+                textCapitalization: TextCapitalization.words,
+                decoration: inputDeco('Education', hint: 'e.g. Delhi Univ'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            SizedBox(
+              width: 110,
+              child: TextField(
+                controller: height,
+                maxLength: 10,
+                decoration: inputDeco('Height', hint: "5'9\""),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        const Text('Interests',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final tag in kInterests)
+              FilterChip(
+                label: Text(tag),
+                selected: interests.contains(tag),
+                showCheckmark: false,
+                selectedColor: kBrand,
+                backgroundColor: Colors.white,
+                side: BorderSide(
+                    color: interests.contains(tag) ? kBrand : kLine),
+                shape: const StadiumBorder(),
+                labelStyle: TextStyle(
+                  color: interests.contains(tag) ? Colors.white : kInk,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13,
+                ),
+                onSelected: (sel) => setState(() {
+                  if (sel) {
+                    if (interests.length < 6) interests.add(tag);
+                  } else {
+                    interests.remove(tag);
+                  }
+                }),
+              ),
+          ],
         ),
         const SizedBox(height: 20),
         const Text('Looking for',

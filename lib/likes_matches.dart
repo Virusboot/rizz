@@ -257,7 +257,20 @@ class _LikesScreenState extends State<LikesScreen> {
                             ],
                           ],
                         ),
-                        if (u.city.isNotEmpty) ...[
+                        if (item.comment != null &&
+                            item.comment!.isNotEmpty) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            '"${item.comment!}"',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11.5,
+                              fontStyle: FontStyle.italic,
+                            ),
+                          ),
+                        ] else if (u.city.isNotEmpty) ...[
                           const SizedBox(height: 1),
                           Text(
                             u.city,

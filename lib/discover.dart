@@ -52,11 +52,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     return true;
   }
 
-  Future<void> _like(AppUser u) async {
+  Future<void> _like(AppUser u, {String? comment}) async {
     if (busy) return;
     setState(() => busy = true);
     try {
-      final matchId = await Backend.like(widget.me, u);
+      final matchId = await Backend.like(widget.me, u, comment: comment);
       widget.pool.removeUser(u.uid);
       if (matchId != null && mounted) {
         await showMatchDialog(context,
@@ -66,6 +66,17 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       if (mounted) toast(context, Backend.friendlyError(e));
     }
     if (mounted) setState(() => busy = false);
+  }
+
+  Future<void> _likeWithComment(AppUser u, String? target) async {
+    if (busy) return;
+    final note = await showCommentLikeSheet(
+      context,
+      user: u,
+      targetTitle: target,
+    );
+    if (note == null || !mounted) return;
+    await _like(u, comment: note.isEmpty ? null : note);
   }
 
   Future<void> _pass(AppUser u) async {
@@ -179,7 +190,12 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         key: ValueKey(u.uid),
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 100),
         children: [
-          ProfileBody(user: u, onLike: () => _like(u)),
+          ProfileBody(
+            user: u,
+            matchPercent: compatibilityScore(widget.me, u),
+            onLike: () => _like(u),
+            onLikeWithTarget: (t) => _likeWithComment(u, t),
+          ),
         ],
       ),
       Positioned(

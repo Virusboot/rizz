@@ -533,10 +533,96 @@ class _PromptEditorState extends State<PromptEditor> {
 
 // ------------------------------------------------------------ profile view
 
+/// Bottom sheet allowing the user to attach an optional comment with a Like.
+Future<String?> showCommentLikeSheet(
+  BuildContext context, {
+  required AppUser user,
+  String? targetTitle,
+}) async {
+  final ctrl = TextEditingController();
+  final res = await showModalBottomSheet<String>(
+    context: context,
+    backgroundColor: Colors.white,
+    isScrollControlled: true,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (ctx) => Padding(
+      padding: EdgeInsets.fromLTRB(
+          20, 16, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Container(
+              width: 40,
+              height: 4,
+              margin: const EdgeInsets.only(bottom: 16),
+              decoration: BoxDecoration(
+                color: kLine,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          Text(
+            'Like ${user.name}',
+            style: const TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.4),
+          ),
+          if (targetTitle != null && targetTitle.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              targetTitle,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: kMuted, fontSize: 13),
+            ),
+          ],
+          const SizedBox(height: 14),
+          TextField(
+            controller: ctrl,
+            autofocus: true,
+            maxLength: 160,
+            maxLines: 2,
+            minLines: 1,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: inputDeco('Add a comment (optional)',
+                hint: 'Say something thoughtful...'),
+          ),
+          const SizedBox(height: 12),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: kBrand,
+              minimumSize: const Size.fromHeight(48),
+              shape: const StadiumBorder(),
+            ),
+            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+            child: const Text('Send Like',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+          ),
+        ],
+      ),
+    ),
+  );
+  ctrl.dispose();
+  return res;
+}
+
 class ProfileBody extends StatelessWidget {
   final AppUser user;
   final VoidCallback onLike;
-  const ProfileBody({super.key, required this.user, required this.onLike});
+  final ValueChanged<String?>? onLikeWithTarget;
+  final int? matchPercent;
+  const ProfileBody({
+    super.key,
+    required this.user,
+    required this.onLike,
+    this.onLikeWithTarget,
+    this.matchPercent,
+  });
 
   Widget _photo(String url) => Padding(
         padding: const EdgeInsets.only(bottom: 12),
@@ -547,7 +633,12 @@ class ProfileBody extends StatelessWidget {
             child: Stack(fit: StackFit.expand, children: [
               NetImage(url: url),
               Positioned(
-                  right: 12, bottom: 12, child: LikeButton(onTap: onLike)),
+                  right: 12,
+                  bottom: 12,
+                  child: LikeButton(
+                      onTap: onLikeWithTarget != null
+                          ? () => onLikeWithTarget!(null)
+                          : onLike)),
             ]),
           ),
         ),
@@ -581,8 +672,32 @@ class ProfileBody extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
-          LikeButton(onTap: onLike),
+          LikeButton(
+              onTap: onLikeWithTarget != null
+                  ? () => onLikeWithTarget!('${p.q}: "${p.a}"')
+                  : onLike),
         ]),
+      );
+
+  Widget _detailPill(IconData icon, String text) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: kSoft,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: kLine),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 14, color: kMuted),
+            const SizedBox(width: 5),
+            Text(text,
+                style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: kInk)),
+          ],
+        ),
       );
 
   @override
@@ -590,6 +705,9 @@ class ProfileBody extends StatelessWidget {
     final n = user.photos.length > user.prompts.length
         ? user.photos.length
         : user.prompts.length;
+    final hasDetails = user.occupation.isNotEmpty ||
+        user.education.isNotEmpty ||
+        user.height.isNotEmpty;
     final children = <Widget>[
       Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
         Flexible(
@@ -604,11 +722,71 @@ class ProfileBody extends StatelessWidget {
           const SizedBox(width: 6),
           const Icon(Icons.verified, color: kBrand, size: 20),
         ],
+        if (matchPercent != null) ...[
+          const Spacer(),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: kBrandSoft,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Text(
+              '$matchPercent% match',
+              style: const TextStyle(
+                color: kBrand,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
       ]),
       const SizedBox(height: 4),
       Text('${user.city} · ${intentLabel(user.intent)}',
           style: const TextStyle(
               color: kMuted, fontSize: 14, fontWeight: FontWeight.w500)),
+      if (hasDetails) ...[
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            if (user.occupation.isNotEmpty)
+              _detailPill(Icons.work_outline_rounded, user.occupation),
+            if (user.education.isNotEmpty)
+              _detailPill(Icons.school_outlined, user.education),
+            if (user.height.isNotEmpty)
+              _detailPill(Icons.straighten_rounded, user.height),
+          ],
+        ),
+      ],
+      if (user.interests.isNotEmpty) ...[
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final tag in user.interests)
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: kLine),
+                ),
+                child: Text(
+                  tag,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: kInk,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
       const SizedBox(height: 14),
     ];
     for (var i = 0; i < n; i++) {

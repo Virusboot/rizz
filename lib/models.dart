@@ -68,6 +68,21 @@ int ageFrom(DateTime dob) {
   return a;
 }
 
+const kInterests = <String>[
+  'Travel',
+  'Music',
+  'Movies',
+  'Food',
+  'Fitness',
+  'Sports',
+  'Reading',
+  'Gaming',
+  'Adventure',
+  'Art',
+  'Photography',
+  'Technology',
+];
+
 const promptQuestions = <String>[
   'A perfect night looks like',
   'I am weirdly good at',
@@ -104,6 +119,12 @@ class AppUser {
   final String city;
   final List<Prompt> prompts;
   final List<String> photos;
+  final String occupation;
+  final String education;
+  final String height;
+  final List<String> interests;
+  final bool isPremium;
+  final DateTime? premiumUntil;
   final bool verified;
   final bool verifyPending;
   final bool emailVerified;
@@ -129,6 +150,12 @@ class AppUser {
     required this.city,
     required this.prompts,
     required this.photos,
+    this.occupation = '',
+    this.education = '',
+    this.height = '',
+    this.interests = const <String>[],
+    this.isPremium = false,
+    this.premiumUntil,
     required this.verified,
     required this.verifyPending,
     this.emailVerified = false,
@@ -160,6 +187,12 @@ class AppUser {
           .map((e) => Prompt.fromMap(Map<String, dynamic>.from(e as Map)))
           .toList(),
       photos: List<String>.from((m['photos'] ?? <dynamic>[]) as List),
+      occupation: (m['occupation'] ?? '') as String,
+      education: (m['education'] ?? '') as String,
+      height: (m['height'] ?? '') as String,
+      interests: List<String>.from((m['interests'] ?? <dynamic>[]) as List),
+      isPremium: (m['isPremium'] ?? false) as bool,
+      premiumUntil: (m['premiumUntil'] as Timestamp?)?.toDate(),
       verified: (m['verified'] ?? false) as bool,
       verifyPending: (m['verifyPending'] ?? false) as bool,
       emailVerified: (m['emailVerified'] ?? false) as bool,
@@ -210,6 +243,10 @@ class AppUser {
     return left < 0 ? 0 : left;
   }
 
+  bool get premiumActive =>
+      isPremium &&
+      (premiumUntil == null || premiumUntil!.isAfter(DateTime.now()));
+
   AppUser copyWith({
     String? name,
     int? age,
@@ -219,6 +256,12 @@ class AppUser {
     String? city,
     List<Prompt>? prompts,
     List<String>? photos,
+    String? occupation,
+    String? education,
+    String? height,
+    List<String>? interests,
+    bool? isPremium,
+    DateTime? premiumUntil,
     bool? verified,
     bool? verifyPending,
     bool? emailVerified,
@@ -244,6 +287,12 @@ class AppUser {
       city: city ?? this.city,
       prompts: prompts ?? this.prompts,
       photos: photos ?? this.photos,
+      occupation: occupation ?? this.occupation,
+      education: education ?? this.education,
+      height: height ?? this.height,
+      interests: interests ?? this.interests,
+      isPremium: isPremium ?? this.isPremium,
+      premiumUntil: premiumUntil ?? this.premiumUntil,
       verified: verified ?? this.verified,
       verifyPending: verifyPending ?? this.verifyPending,
       emailVerified: emailVerified ?? this.emailVerified,
@@ -335,5 +384,24 @@ class LikeItem {
   final AppUser user;
   final bool spark;
   final DateTime? at;
-  const LikeItem(this.user, this.spark, this.at);
+  final String? comment;
+  const LikeItem(this.user, this.spark, this.at, {this.comment});
+}
+
+/// Computes a deterministic compatibility percentage (65–98%) based on
+/// shared interests, relationship intent, location, and profile completeness.
+int compatibilityScore(AppUser me, AppUser other) {
+  var score = 68;
+  if (intentCompatible(me.intent, other.intent)) score += 8;
+  if (me.city.trim().isNotEmpty &&
+      me.city.trim().toLowerCase() == other.city.trim().toLowerCase()) {
+    score += 7;
+  }
+  if (other.verified) score += 4;
+  final shared = me.interests
+      .where((i) => other.interests.contains(i))
+      .length;
+  score += (shared * 4).clamp(0, 12);
+  if (score > 98) score = 98;
+  return score;
 }

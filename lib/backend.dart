@@ -227,13 +227,31 @@ class Backend {
     required LookingFor intent,
     required List<Prompt> prompts,
     required List<String> photos,
+    String? occupation,
+    String? education,
+    String? height,
+    List<String>? interests,
   }) {
-    return userRef(uid).update({
+    final data = <String, dynamic>{
       'name': name.trim(),
       'city': city.trim(),
       'intent': intent.name,
       'prompts': prompts.map((p) => p.toMap()).toList(),
       'photos': photos,
+    };
+    if (occupation != null) data['occupation'] = occupation.trim();
+    if (education != null) data['education'] = education.trim();
+    if (height != null) data['height'] = height.trim();
+    if (interests != null) data['interests'] = interests;
+    return userRef(uid).update(data);
+  }
+
+  /// Activates the ₹1 Launch Premium Pass (30 days).
+  static Future<void> activateLaunchPremium() {
+    return userRef(uid).update({
+      'isPremium': true,
+      'premiumUntil':
+          Timestamp.fromDate(DateTime.now().add(const Duration(days: 30))),
     });
   }
 
@@ -480,8 +498,12 @@ class Backend {
         final u = people[i];
         if (u == null) continue;
         final m = limited[i].data();
-        out.add(LikeItem(u, (m['spark'] ?? false) as bool,
-            (m['createdAt'] as Timestamp?)?.toDate()));
+        out.add(LikeItem(
+          u,
+          (m['spark'] ?? false) as bool,
+          (m['createdAt'] as Timestamp?)?.toDate(),
+          comment: m['comment'] as String?,
+        ));
       }
     } on FirebaseException catch (e) {
       if (e.code != 'failed-precondition' && e.code != 'permission-denied') {
@@ -527,13 +549,14 @@ class Backend {
   /// Likes [other]. Returns the match id if it became a match, else null.
   /// Runs in a transaction so two people liking at once still match.
   static Future<String?> like(AppUser me, AppUser other,
-      {bool spark = false}) async {
+      {bool spark = false, String? comment}) async {
     if (spark && !me.canSpark) {
       throw Exception('You have already used this week\'s Spark.');
     }
     final myId = uid;
+    final cleanComment = comment?.trim();
     try {
-      final res = await _likeTx(myId, me, other, spark);
+      final res = await _likeTx(myId, me, other, spark, cleanComment);
       if (spark) {
         try {
           await userRef(myId).update({'lastSparkAt': FieldValue.serverTimestamp()});
@@ -548,6 +571,8 @@ class Backend {
             'from': myId,
             'to': other.uid,
             'spark': spark,
+            if (cleanComment != null && cleanComment.isNotEmpty)
+              'comment': cleanComment,
             'createdAt': FieldValue.serverTimestamp(),
           });
         } catch (_) {}
@@ -559,15 +584,28 @@ class Backend {
               other.uid: {'name': other.name, 'photo': other.mainPhoto ?? ''},
             },
             'createdAt': FieldValue.serverTimestamp(),
-            'lastMessage': 'Hey! Nice to connect with you! 😊',
-            'lastSender': other.uid,
+            'lastMessage': (cleanComment != null && cleanComment.isNotEmpty)
+                ? cleanComment
+                : 'Hey! Nice to connect with you!',
+            'lastSender': (cleanComment != null && cleanComment.isNotEmpty)
+                ? myId
+                : other.uid,
             'lastMessageAt': FieldValue.serverTimestamp(),
           });
-          await matches.doc(id).collection('messages').doc().set({
-            'sender': other.uid,
-            'text': 'Hey! Nice to connect with you! How is your day going? 😊',
-            'createdAt': FieldValue.serverTimestamp(),
-          });
+          if (cleanComment != null && cleanComment.isNotEmpty) {
+            await matches.doc(id).collection('messages').doc().set({
+              'sender': myId,
+              'text': cleanComment,
+              'createdAt': FieldValue.serverTimestamp(),
+            });
+            _scheduleDemoReply(id, other.uid, cleanComment);
+          } else {
+            await matches.doc(id).collection('messages').doc().set({
+              'sender': other.uid,
+              'text': 'Hey! Nice to connect with you! How is your day going?',
+              'createdAt': FieldValue.serverTimestamp(),
+            });
+          }
         } catch (_) {}
         if (spark) {
           try {
@@ -588,13 +626,14 @@ class Backend {
   }
 
   static Future<String?> _likeTx(
-      String myId, AppUser me, AppUser other, bool spark) {
+      String myId, AppUser me, AppUser other, bool spark, String? comment) {
     return db.runTransaction<String?>((tx) async {
       final theirs = await tx.get(likes.doc('${other.uid}_$myId'));
       tx.set(likes.doc('${myId}_${other.uid}'), {
         'from': myId,
         'to': other.uid,
         'spark': spark,
+        if (comment != null && comment.isNotEmpty) 'comment': comment,
         'createdAt': FieldValue.serverTimestamp(),
       });
       if (spark) {
@@ -603,6 +642,7 @@ class Backend {
       final isDemo = other.uid.startsWith('demo_');
       if (!theirs.exists && !isDemo) return null;
       final id = matchIdFor(myId, other.uid);
+      final hasComment = comment != null && comment.isNotEmpty;
       tx.set(matches.doc(id), {
         'users': [myId, other.uid],
         'info': {
@@ -610,14 +650,22 @@ class Backend {
           other.uid: {'name': other.name, 'photo': other.mainPhoto ?? ''},
         },
         'createdAt': FieldValue.serverTimestamp(),
-        'lastMessage': isDemo ? 'Hey! Nice to connect with you! 😊' : '',
-        'lastSender': isDemo ? other.uid : '',
+        'lastMessage': hasComment
+            ? comment
+            : (isDemo ? 'Hey! Nice to connect with you!' : ''),
+        'lastSender': hasComment ? myId : (isDemo ? other.uid : ''),
         'lastMessageAt': FieldValue.serverTimestamp(),
       });
-      if (isDemo) {
+      if (hasComment) {
+        tx.set(matches.doc(id).collection('messages').doc(), {
+          'sender': myId,
+          'text': comment,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      } else if (isDemo) {
         tx.set(matches.doc(id).collection('messages').doc(), {
           'sender': other.uid,
-          'text': 'Hey! Nice to connect with you! How is your day going? 😊',
+          'text': 'Hey! Nice to connect with you! How is your day going?',
           'createdAt': FieldValue.serverTimestamp(),
         });
       }
