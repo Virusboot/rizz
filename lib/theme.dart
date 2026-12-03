@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 
-const kBrand = Color(0xFFFF4D4D); // Sunset Coral primary accent
-const kBrandOrange = Color(0xFFFF6B4A); // Warm Sunset companion
-const kBrandSoft = Color(0xFFFFF1F0); // Soft Coral tint
-const kInk = Color(0xFF111318);
-const kMuted = Color(0xFF6B707B);
-const kSoft = Color(0xFFF5F6F8);
+const kBrand = Color(0xFF3E2329); // Dark Chocolate Espresso (Hinge-style)
+const kBrandOrange = Color(0xFF6B3B45); // Warm Cocoa companion
+const kBrandSoft = Color(0xFFF4ECEE); // Soft Warm Cocoa tint
+const kInk = Color(0xFF1A1214);
+const kMuted = Color(0xFF6E6265);
+const kSoft = Color(0xFFF6F3F2);
 const kBg = Color(0xFFFFFFFF);
-const kLine = Color(0xFFE9EBEF);
+const kLine = Color(0xFFEBE4E4);
 
 ThemeData buildTheme() {
   final scheme = ColorScheme.fromSeed(
