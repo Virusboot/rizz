@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-const kBrand = Color(0xFFFD3C87); // Primary accent
-const kBrandOrange = Color(0xFFFF5E97); // Secondary rose
-const kBrandSoft = Color(0xFFFFEFF5); // Soft pink tint
+const kBrand = Color(0xFFFF4D4D); // Sunset Coral primary accent
+const kBrandOrange = Color(0xFFFF6B4A); // Warm Sunset companion
+const kBrandSoft = Color(0xFFFFF1F0); // Soft Coral tint
 const kInk = Color(0xFF111318);
 const kMuted = Color(0xFF6B707B);
 const kSoft = Color(0xFFF5F6F8);
