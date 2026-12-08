@@ -684,39 +684,25 @@ class _ProfileScreenState extends State<ProfileScreen>
                           style: TextStyle(
                               fontSize: 15, fontWeight: FontWeight.w600)),
                       onPressed: () async {
-                        final ok = await Backend.checkEmailVerification();
-                        if (ok) {
-                          setModalState(() => isVerified = true);
-                          setState(() {
-                            me = me.copyWith(emailVerified: true);
-                          });
-                          if (mounted) {
-                            toast(context, 'Email verified');
-                          }
-                        } else {
-                          if (mounted) {
+                        try {
+                          final ok = await Backend.checkEmailVerification();
+                          if (!ctx.mounted) return;
+                          if (ok) {
+                            setModalState(() => isVerified = true);
+                            if (mounted) {
+                              setState(() {
+                                me = me.copyWith(emailVerified: true);
+                              });
+                              toast(context, 'Email verified');
+                            }
+                          } else if (mounted) {
                             toast(context,
                                 'Not verified yet. Please click the link in your email first.');
                           }
+                        } catch (e) {
+                          if (mounted) toast(context, Backend.friendlyError(e));
                         }
                       },
-                    ),
-                    const SizedBox(height: 12),
-                    TextButton(
-                      onPressed: () async {
-                        await Backend.markEmailVerifiedDirect();
-                        setModalState(() => isVerified = true);
-                        setState(() {
-                          me = me.copyWith(emailVerified: true);
-                        });
-                        if (mounted) {
-                          toast(context, 'Email marked as verified');
-                        }
-                      },
-                      child: const Text(
-                        'Instant Verify (Test Mode)',
-                        style: TextStyle(color: kMuted, fontSize: 12),
-                      ),
                     ),
                   ],
                 ],
@@ -1176,12 +1162,19 @@ class _ProfileScreenState extends State<ProfileScreen>
           const SizedBox(width: 6),
           GestureDetector(
             onTap: _selfie,
-            child: Tooltip(
-              message: me.verified ? 'Verified Profile' : 'Tap to verify',
-              child: Icon(
-                Icons.verified,
-                color: me.verified ? kBrand : kLine,
-                size: 20,
+            child: Semantics(
+              button: true,
+              label: me.verified ? 'Verified profile' : 'Verify your profile',
+              child: Tooltip(
+                message: me.verified ? 'Verified Profile' : 'Tap to verify',
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Icon(
+                    Icons.verified,
+                    color: me.verified ? kBrand : kMuted,
+                    size: 20,
+                  ),
+                ),
               ),
             ),
           ),
@@ -1326,7 +1319,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         city: city.text.trim(),
         intent: intent,
         relationshipStatus: relationshipStatus,
-        showRelationshipStatus: showRelationshipStatus,
+        showRelationshipStatus: requiresRomanticDisclosure(relationshipStatus)
+            ? true
+            : showRelationshipStatus,
         prompts: prompts,
         photos: photos,
         occupation: occupation.text,

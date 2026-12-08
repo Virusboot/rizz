@@ -18,6 +18,7 @@ dependencies:
   google_fonts: ^9.0.0
   flutter_webrtc: ^1.7.0
   permission_handler: ^12.0.1
+  google_sign_in: ^7.2.0
 
 dev_dependencies:
   flutter_test:

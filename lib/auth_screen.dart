@@ -49,17 +49,20 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _forgot() async {
+    if (busy) return;
     final e = email.text.trim();
-    if (!e.contains('@')) {
-      toast(context, 'Type your email above first.');
+    if (!e.contains('@') || !e.contains('.')) {
+      toast(context, 'Enter your email address first.');
       return;
     }
+    setState(() => busy = true);
     try {
       await Backend.resetPassword(e);
       if (mounted) toast(context, 'Password reset link sent. Check your email.');
     } catch (err) {
       if (mounted) toast(context, Backend.friendlyError(err));
     }
+    if (mounted) setState(() => busy = false);
   }
 
   Future<void> _signInWithGoogle() async {

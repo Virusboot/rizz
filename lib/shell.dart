@@ -24,7 +24,7 @@ class Shell extends StatefulWidget {
   State<Shell> createState() => _ShellState();
 }
 
-class _ShellState extends State<Shell> {
+class _ShellState extends State<Shell> with WidgetsBindingObserver {
   final PoolController pool = PoolController();
   int tab = 0;
   late AppUser currentMe = widget.me;
@@ -32,48 +32,88 @@ class _ShellState extends State<Shell> {
   StreamSubscription<List<CallRecord>>? _callSub;
   bool _showingIncomingCall = false;
   String? _activeIncomingId;
+  DateTime _lastResumeCheck = DateTime.now();
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     currentMe = widget.me;
     pool.load(widget.me);
     Backend.onAppOpen(widget.me);
     Notifications.requestedTab.addListener(_onTabRequest);
     Notifications.start();
 
-    _userSub = Backend.userRef(widget.me.uid).snapshots().listen((snap) {
-      if (snap.exists && mounted) {
-        setState(() {
-          currentMe = AppUser.fromDoc(snap);
-        });
-      }
-    });
-
-    _callSub = CallService.watchIncomingCalls(widget.me.uid).listen((list) {
-      if (!mounted || list.isEmpty) return;
-      final incoming = list.first;
-      if (_showingIncomingCall) {
-        if (_activeIncomingId != incoming.id) {
-          CallService.markBusy(incoming.id);
+    _userSub = Backend.userRef(widget.me.uid).snapshots().listen(
+      (snap) {
+        if (snap.exists && mounted) {
+          setState(() {
+            currentMe = AppUser.fromDoc(snap);
+          });
         }
-        return;
-      }
-      _showingIncomingCall = true;
-      _activeIncomingId = incoming.id;
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          fullscreenDialog: true,
-          builder: (_) => IncomingCallScreen(
-            call: incoming,
-            onClosed: () {
-              _showingIncomingCall = false;
-              _activeIncomingId = null;
-            },
+      },
+      onError: (_) {},
+    );
+
+    _callSub = CallService.watchIncomingCalls(widget.me.uid).listen(
+      (list) {
+        if (!mounted || list.isEmpty) return;
+        final incoming = list.first;
+        final busyCallId = CallService.activeCallId.value;
+        if (_showingIncomingCall || busyCallId != null) {
+          if (_activeIncomingId != incoming.id && busyCallId != incoming.id) {
+            CallService.markBusy(incoming.id);
+          }
+          return;
+        }
+        _showingIncomingCall = true;
+        _activeIncomingId = incoming.id;
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            fullscreenDialog: true,
+            builder: (_) => IncomingCallScreen(
+              call: incoming,
+              onClosed: () {
+                _showingIncomingCall = false;
+                _activeIncomingId = null;
+              },
+            ),
           ),
+        );
+      },
+      onError: (_) {},
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
+      _lastResumeCheck = DateTime.now();
+    } else if (state == AppLifecycleState.resumed) {
+      _checkMissedCallsOnResume();
+    }
+  }
+
+  Future<void> _checkMissedCallsOnResume() async {
+    final since = _lastResumeCheck;
+    _lastResumeCheck = DateTime.now();
+    final missed = await CallService.fetchRecentMissedCalls(
+      widget.me.uid,
+      since: since,
+    );
+    if (!mounted || missed.isEmpty) return;
+    final names = missed
+        .map((c) => c.callerName.isNotEmpty ? c.callerName : 'a match')
+        .toSet()
+        .join(', ');
+    ScaffoldMessenger.maybeOf(context)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text('Missed call from $names'),
         ),
       );
-    });
   }
 
   void _onTabRequest() {
@@ -85,6 +125,7 @@ class _ShellState extends State<Shell> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _callSub?.cancel();
     _userSub?.cancel();
     Notifications.requestedTab.removeListener(_onTabRequest);
@@ -152,41 +193,46 @@ class _ShellState extends State<Shell> {
   Widget _item(int i, IconData inactiveIcon, IconData activeIcon, String label) {
     final sel = tab == i;
     return Expanded(
-      child: Tooltip(
-        message: label,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () {
-            if (tab != i) {
-              HapticFeedback.selectionClick();
-              setState(() => tab = i);
-            }
-          },
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              AnimatedScale(
-                scale: sel ? 1.08 : 1.0,
-                duration: const Duration(milliseconds: 180),
-                curve: Curves.easeOutCubic,
-                child: Icon(
-                  sel ? activeIcon : inactiveIcon,
-                  size: 24,
-                  color: sel ? Colors.white : const Color(0xFF8C8184),
+      child: Semantics(
+        button: true,
+        selected: sel,
+        label: label,
+        child: Tooltip(
+          message: label,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              if (tab != i) {
+                HapticFeedback.selectionClick();
+                setState(() => tab = i);
+              }
+            },
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                AnimatedScale(
+                  scale: sel ? 1.08 : 1.0,
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOutCubic,
+                  child: Icon(
+                    sel ? activeIcon : inactiveIcon,
+                    size: 24,
+                    color: sel ? Colors.white : const Color(0xFF8C8184),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 5),
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                curve: Curves.easeOutCubic,
-                width: sel ? 4 : 0,
-                height: 4,
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  shape: BoxShape.circle,
+                const SizedBox(height: 5),
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOutCubic,
+                  width: sel ? 4 : 0,
+                  height: 4,
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

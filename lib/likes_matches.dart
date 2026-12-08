@@ -571,26 +571,37 @@ class ChatScreen extends StatefulWidget {
   State<ChatScreen> createState() => _ChatScreenState();
 }
 
-class _ChatScreenState extends State<ChatScreen> {
+class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   final ctrl = TextEditingController();
   late final Stream<List<ChatMsg>> stream =
       Backend.watchMessages(widget.matchId);
   late final Stream<DocumentSnapshot<Json>> matchStream =
       Backend.matches.doc(widget.matchId).snapshots();
-  bool sending = false;
   bool sendingPhoto = false;
   DateTime? _lastTypingWrite;
   Timer? _typingClearTimer;
+  String? _lastMarkedMsgId;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     Backend.openChatId = widget.matchId;
     Backend.markChatRead(widget.matchId);
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      _typingClearTimer?.cancel();
+      Backend.setTyping(widget.matchId, false);
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _typingClearTimer?.cancel();
     Backend.setTyping(widget.matchId, false);
     if (Backend.openChatId == widget.matchId) Backend.openChatId = null;
@@ -621,20 +632,18 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> _send([String? customText]) async {
     final t = (customText ?? ctrl.text).trim();
-    if (t.isEmpty || sending) return;
+    if (t.isEmpty) return;
     if (customText == null) ctrl.clear();
     _typingClearTimer?.cancel();
     Backend.setTyping(widget.matchId, false);
-    setState(() => sending = true);
     try {
       await Backend.sendMessage(widget.matchId, t, otherId: widget.otherId);
     } catch (e) {
       if (mounted) {
-        if (customText == null) ctrl.text = t;
+        if (customText == null && ctrl.text.isEmpty) ctrl.text = t;
         toast(context, Backend.friendlyError(e));
       }
     }
-    if (mounted) setState(() => sending = false);
   }
 
   Future<void> _sendPhoto() async {
@@ -666,18 +675,25 @@ class _ChatScreenState extends State<ChatScreen> {
         callerPhoto: me?.mainPhoto,
       );
       if (!mounted) return;
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => WebRtcCallScreen(
-            callId: call.id,
-            callType: type,
-            peerId: widget.otherId,
-            peerName: widget.otherName,
-            peerPhoto: widget.otherPhoto,
-            isOutgoing: true,
+      CallService.activeCallId.value = call.id;
+      try {
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => WebRtcCallScreen(
+              callId: call.id,
+              callType: type,
+              peerId: widget.otherId,
+              peerName: widget.otherName,
+              peerPhoto: widget.otherPhoto,
+              isOutgoing: true,
+            ),
           ),
-        ),
-      );
+        );
+      } finally {
+        if (CallService.activeCallId.value == call.id) {
+          CallService.activeCallId.value = null;
+        }
+      }
     } catch (e) {
       if (mounted) toast(context, Backend.friendlyError(e));
     }
@@ -693,8 +709,12 @@ class _ChatScreenState extends State<ChatScreen> {
         danger: true,
       );
       if (!ok) return;
-      await Backend.removeMatch(widget.matchId);
-      if (mounted) Navigator.pop(context);
+      try {
+        await Backend.removeMatch(widget.matchId);
+        if (mounted) Navigator.pop(context);
+      } catch (e) {
+        if (mounted) toast(context, Backend.friendlyError(e));
+      }
       return;
     }
     final done = await showSafetySheet(
@@ -853,7 +873,10 @@ class _ChatScreenState extends State<ChatScreen> {
                       return const Center(child: CircularProgressIndicator());
                     }
                     final msgs = snap.data!;
-                    if (msgs.isNotEmpty && msgs.first.sender != me) {
+                    if (msgs.isNotEmpty &&
+                        msgs.first.sender != me &&
+                        msgs.first.id != _lastMarkedMsgId) {
+                      _lastMarkedMsgId = msgs.first.id;
                       Backend.markChatRead(widget.matchId);
                     }
                     if (msgs.isEmpty) {

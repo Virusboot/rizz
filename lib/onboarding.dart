@@ -51,6 +51,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         if (city.text.trim().length < 2) return 'Enter your city.';
         return null;
       case 2:
+        if (photos.length < 2) return 'Add at least 2 photos to continue.';
+        return null;
+      case 3:
+        if (prompts.length < 2) return 'Answer at least 2 prompts to continue.';
         return null;
       default:
         return null;
@@ -69,19 +73,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     }
     setState(() => saving = true);
     try {
-      final finalPhotos = photos.isNotEmpty
-          ? photos
-          : [
-              'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=600&auto=format&fit=crop&q=80',
-              'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=600&auto=format&fit=crop&q=80',
-            ];
-      final finalPrompts = prompts.length >= 2
-          ? prompts
-          : [
-              Prompt('A random fact I love', 'Coffee was discovered by goats'),
-              Prompt('Typical Sunday', 'Chilling and listening to music'),
-            ];
-
       await Backend.createProfile(
         name: name.text,
         dob: dob!,
@@ -90,8 +81,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         intent: intent!,
         relationshipStatus: relationshipStatus,
         city: city.text,
-        prompts: finalPrompts,
-        photos: finalPhotos,
+        prompts: prompts,
+        photos: photos,
       );
       // AuthGate switches to the app automatically.
     } catch (e) {
@@ -105,7 +96,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final d = await showDatePicker(
       context: context,
       initialDate: dob ?? DateTime(now.year - 25, 1, 1),
-      firstDate: DateTime(now.year - kMaxAge, now.month, now.day),
+      firstDate: DateTime(now.year - kMaxAge - 1, now.month, now.day)
+          .add(const Duration(days: 1)),
       lastDate: DateTime(now.year - kMinAge, now.month, now.day),
       helpText: 'Your date of birth',
     );
@@ -258,19 +250,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Widget _step2() {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       _title('Add your photos',
-          'Optional for now. You can continue without photos or tap below for demo photos.'),
+          'Add at least 2 photos so people can see the real you.'),
       PhotoGrid(
         photos: photos,
         onChanged: (l) => setState(() => photos = l),
-      ),
-      const SizedBox(height: 8),
-      TextButton.icon(
-        icon: const Icon(Icons.auto_awesome, color: kBrand, size: 18),
-        label: const Text('Add demo photos', style: TextStyle(color: kBrand)),
-        onPressed: () => setState(() => photos = [
-          'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=600&auto=format&fit=crop&q=80',
-          'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=600&auto=format&fit=crop&q=80',
-        ]),
       ),
       const Padding(
         padding: EdgeInsets.only(top: 10),

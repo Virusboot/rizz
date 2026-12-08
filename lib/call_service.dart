@@ -1,5 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show ValueNotifier, kIsWeb;
 import 'package:permission_handler/permission_handler.dart';
 
 import 'backend.dart';
@@ -22,6 +22,10 @@ class CallService {
   CallService._();
 
   static CollectionReference<Json> get calls => Backend.db.collection('calls');
+
+  /// Tracks the currently active call ID across the app so incoming calls
+  /// arriving mid-call are automatically marked busy.
+  static final ValueNotifier<String?> activeCallId = ValueNotifier<String?>(null);
 
   static bool canParticipateInCall({
     required String callerId,
@@ -93,18 +97,34 @@ class CallService {
       throw Exception('You can only call matched members.');
     }
 
-    // Prevent duplicate active ringing/accepted calls between the same users.
-    final existing = await calls
-        .where('matchId', isEqualTo: matchId)
-        .where('status', whereIn: ['ringing', 'accepted'])
-        .limit(3)
-        .get();
-    for (final d in existing.docs) {
-      final rec = CallRecord.fromDoc(d);
-      if (!rec.isExpired()) {
-        throw Exception('A call is already in progress.');
+    // Prevent duplicate active ringing/accepted calls across any match for this user.
+    final activeSnapshots = await Future.wait([
+      calls
+          .where('matchId', isEqualTo: matchId)
+          .where('status', whereIn: ['ringing', 'accepted'])
+          .limit(3)
+          .get(),
+      calls
+          .where('callerId', isEqualTo: callerId)
+          .where('status', whereIn: ['ringing', 'accepted'])
+          .limit(3)
+          .get(),
+      calls
+          .where('calleeId', isEqualTo: callerId)
+          .where('status', whereIn: ['ringing', 'accepted'])
+          .limit(3)
+          .get(),
+    ]);
+    final seenIds = <String>{};
+    for (final snap in activeSnapshots) {
+      for (final d in snap.docs) {
+        if (!seenIds.add(d.id)) continue;
+        final rec = CallRecord.fromDoc(d);
+        if (!rec.isExpired()) {
+          throw Exception('A call is already in progress.');
+        }
+        await endCall(rec.id, status: CallStatus.missed);
       }
-      await endCall(rec.id, status: CallStatus.missed);
     }
 
     final ref = calls.doc();
@@ -131,12 +151,32 @@ class CallService {
         .where('status', isEqualTo: CallStatus.ringing.name)
         .snapshots()
         .map((s) {
-      final now = DateTime.now();
+      // Allow a 15s skew buffer for minor device clock differences.
+      final bufferedNow = DateTime.now().subtract(const Duration(seconds: 15));
       return s.docs
           .map(CallRecord.fromDoc)
-          .where((c) => !c.isExpired(now: now))
+          .where((c) => !c.isExpired(now: bufferedNow))
           .toList();
     });
+  }
+
+  static Future<List<CallRecord>> fetchRecentMissedCalls(
+    String myUid, {
+    required DateTime since,
+  }) async {
+    try {
+      final snap = await calls
+          .where('calleeId', isEqualTo: myUid)
+          .where('status', isEqualTo: CallStatus.missed.name)
+          .limit(10)
+          .get();
+      return snap.docs
+          .map(CallRecord.fromDoc)
+          .where((c) => c.createdAt != null && c.createdAt!.isAfter(since))
+          .toList();
+    } catch (_) {
+      return const <CallRecord>[];
+    }
   }
 
   static Stream<CallRecord?> watchCall(String callId) {
@@ -168,6 +208,7 @@ class CallService {
         'endedAt': FieldValue.serverTimestamp(),
       });
     } catch (_) {}
+    await cleanupCandidates(callId);
   }
 
   static Future<void> markBusy(String callId) async {
@@ -177,6 +218,7 @@ class CallService {
         'endedAt': FieldValue.serverTimestamp(),
       });
     } catch (_) {}
+    await cleanupCandidates(callId);
   }
 
   static Future<void> endCall(
@@ -204,7 +246,11 @@ class CallService {
     required Map<String, dynamic> candidate,
   }) async {
     final col = isCaller ? 'callerCandidates' : 'calleeCandidates';
-    await calls.doc(callId).collection(col).add(candidate);
+    try {
+      await calls.doc(callId).collection(col).add(candidate);
+    } catch (_) {
+      // Ignore late ICE candidates after call enters a terminal state.
+    }
   }
 
   static Stream<QuerySnapshot<Json>> watchRemoteCandidates(
@@ -218,13 +264,15 @@ class CallService {
   static Future<void> cleanupCandidates(String callId) async {
     for (final col in const ['callerCandidates', 'calleeCandidates']) {
       try {
-        final snap = await calls.doc(callId).collection(col).limit(100).get();
-        if (snap.docs.isEmpty) continue;
-        final batch = Backend.db.batch();
-        for (final d in snap.docs) {
-          batch.delete(d.reference);
+        while (true) {
+          final snap = await calls.doc(callId).collection(col).limit(100).get();
+          if (snap.docs.isEmpty) break;
+          final batch = Backend.db.batch();
+          for (final d in snap.docs) {
+            batch.delete(d.reference);
+          }
+          await batch.commit();
         }
-        await batch.commit();
       } catch (_) {}
     }
   }

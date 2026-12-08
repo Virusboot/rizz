@@ -257,9 +257,18 @@ class EmptyState extends StatelessWidget {
 Widget screenTitle(String t, {Widget? trailing}) => Padding(
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
       child: Row(children: [
-        Text(t, style: displayStyle(size: 30)),
-        const Spacer(),
-        if (trailing != null) trailing,
+        Expanded(
+          child: Text(
+            t,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: displayStyle(size: 30),
+          ),
+        ),
+        if (trailing != null) ...[
+          const SizedBox(width: 8),
+          trailing,
+        ],
       ]),
     );
 
@@ -270,16 +279,23 @@ class LikeButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      shape: const CircleBorder(side: BorderSide(color: kLine)),
-      elevation: 2,
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Icon(icon, color: kBrand),
+    return Semantics(
+      button: true,
+      label: 'Like',
+      child: Material(
+        color: Colors.white,
+        shape: const CircleBorder(side: BorderSide(color: kLine)),
+        elevation: 2,
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Icon(icon, color: kBrand),
+            ),
+          ),
         ),
       ),
     );
@@ -292,6 +308,7 @@ class RoundButton extends StatelessWidget {
   final Color? color;
   final Color? iconColor;
   final double elevation;
+  final String? semanticLabel;
 
   const RoundButton({
     super.key,
@@ -300,20 +317,28 @@ class RoundButton extends StatelessWidget {
     this.color,
     this.iconColor,
     this.elevation = 3,
+    this.semanticLabel,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: color ?? Colors.white,
-      shape: const CircleBorder(side: BorderSide(color: kLine)),
-      elevation: elevation,
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Icon(icon, size: 26, color: iconColor ?? kInk),
+    return Semantics(
+      button: true,
+      label: semanticLabel ?? 'Action',
+      child: Material(
+        color: color ?? Colors.white,
+        shape: const CircleBorder(side: BorderSide(color: kLine)),
+        elevation: elevation,
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Icon(icon, size: 26, color: iconColor ?? kInk),
+            ),
+          ),
         ),
       ),
     );
@@ -374,17 +399,28 @@ class _PhotoGridState extends State<PhotoGrid> {
         child: Stack(fit: StackFit.expand, children: [
           NetImage(url: widget.photos[i]),
           Positioned(
-            top: 2,
-            right: 2,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => _remove(i),
-              child: const Padding(
-                padding: EdgeInsets.all(6),
-                child: CircleAvatar(
-                  radius: 12,
-                  backgroundColor: Colors.black54,
-                  child: Icon(Icons.close, size: 14, color: Colors.white),
+            top: 0,
+            right: 0,
+            child: Semantics(
+              button: true,
+              label: 'Remove photo',
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _remove(i),
+                child: const SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: Align(
+                    alignment: Alignment.topRight,
+                    child: Padding(
+                      padding: EdgeInsets.all(6),
+                      child: CircleAvatar(
+                        radius: 12,
+                        backgroundColor: Colors.black54,
+                        child: Icon(Icons.close, size: 14, color: Colors.white),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -568,13 +604,15 @@ Future<CommentLikeResult?> showCommentLikeSheet(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
     builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setModalState) => Padding(
-        padding: EdgeInsets.fromLTRB(
-            20, 16, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
+      builder: (ctx, setModalState) => SafeArea(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+              20, 16, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
             Center(
               child: Container(
                 width: 40,
@@ -671,6 +709,8 @@ Future<CommentLikeResult?> showCommentLikeSheet(
         ),
       ),
     ),
+  ),
+),
   );
   ctrl.dispose();
   return res;

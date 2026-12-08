@@ -84,6 +84,7 @@ class _IncomingCallScreenState extends State<IncomingCallScreen>
       return;
     }
 
+    CallService.activeCallId.value = widget.call.id;
     await Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
         builder: (_) => WebRtcCallScreen(

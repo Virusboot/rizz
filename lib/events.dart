@@ -145,6 +145,38 @@ class _EventsScreenState extends State<EventsScreen> {
                     decoration: inputDeco('Description',
                         hint: 'What will people do together?'),
                   ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.calendar_today, size: 18),
+                    label: Text(
+                      '${date.day}/${date.month}/${date.year} at '
+                      '${date.hour.toString().padLeft(2, '0')}:'
+                      '${date.minute.toString().padLeft(2, '0')}',
+                    ),
+                    onPressed: () async {
+                      final pickedDate = await showDatePicker(
+                        context: ctx,
+                        initialDate: date,
+                        firstDate: DateTime.now(),
+                        lastDate: DateTime.now().add(const Duration(days: 180)),
+                      );
+                      if (pickedDate == null || !ctx.mounted) return;
+                      final pickedTime = await showTimePicker(
+                        context: ctx,
+                        initialTime: TimeOfDay.fromDateTime(date),
+                      );
+                      if (pickedTime == null || !ctx.mounted) return;
+                      setModalState(() {
+                        date = DateTime(
+                          pickedDate.year,
+                          pickedDate.month,
+                          pickedDate.day,
+                          pickedTime.hour,
+                          pickedTime.minute,
+                        );
+                      });
+                    },
+                  ),
                   const SizedBox(height: 12),
                   FilledButton(
                     style: FilledButton.styleFrom(
@@ -173,23 +205,28 @@ class _EventsScreenState extends State<EventsScreen> {
       ),
     );
 
-    if (created == true) {
-      await Backend.createEvent(
-        host: widget.me,
-        title: titleCtrl.text,
-        category: category,
-        city: cityCtrl.text,
-        description: descCtrl.text.trim().isEmpty
-            ? 'Open meetup for adults in ${cityCtrl.text.trim()}'
-            : descCtrl.text,
-        dateTime: date,
-      );
-      await _load();
-      if (mounted) toast(context, 'Event published');
+    try {
+      if (created == true) {
+        await Backend.createEvent(
+          host: widget.me,
+          title: titleCtrl.text,
+          category: category,
+          city: cityCtrl.text,
+          description: descCtrl.text.trim().isEmpty
+              ? 'Open meetup for adults in ${cityCtrl.text.trim()}'
+              : descCtrl.text,
+          dateTime: date,
+        );
+        await _load();
+        if (mounted) toast(context, 'Event published');
+      }
+    } catch (err) {
+      if (mounted) toast(context, Backend.friendlyError(err));
+    } finally {
+      titleCtrl.dispose();
+      cityCtrl.dispose();
+      descCtrl.dispose();
     }
-    titleCtrl.dispose();
-    cityCtrl.dispose();
-    descCtrl.dispose();
   }
 
   Future<void> _cancelEvent(HookinEvent e) async {
@@ -474,9 +511,17 @@ class _EventsScreenState extends State<EventsScreen> {
         ),
         const SizedBox(height: 8),
         Expanded(
-          child: items == null
-              ? const Center(child: CircularProgressIndicator())
-              : filtered.isEmpty
+          child: error != null && items == null
+              ? EmptyState(
+                  icon: Icons.wifi_off,
+                  title: 'Could not load events',
+                  body: error!,
+                  cta: 'Try again',
+                  onCta: _load,
+                )
+              : items == null
+                  ? const Center(child: CircularProgressIndicator())
+                  : filtered.isEmpty
                   ? EmptyState(
                       icon: Icons.event_outlined,
                       title: myEventsOnly

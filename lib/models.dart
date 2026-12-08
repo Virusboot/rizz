@@ -195,6 +195,8 @@ class AppUser {
   final bool verifyPending;
   final bool emailVerified;
   final bool paused;
+  final bool suspended;
+  final String? suspendReason;
   final bool notify;
   final bool onboarded;
   final int ageMin;
@@ -228,6 +230,8 @@ class AppUser {
     required this.verifyPending,
     this.emailVerified = false,
     required this.paused,
+    this.suspended = false,
+    this.suspendReason,
     required this.notify,
     required this.onboarded,
     required this.ageMin,
@@ -267,6 +271,8 @@ class AppUser {
       verifyPending: (m['verifyPending'] ?? false) as bool,
       emailVerified: (m['emailVerified'] ?? false) as bool,
       paused: (m['paused'] ?? false) as bool,
+      suspended: (m['suspended'] ?? false) as bool,
+      suspendReason: m['suspendReason'] as String?,
       notify: (m['notify'] ?? true) as bool,
       onboarded: (m['onboarded'] ?? false) as bool,
       ageMin: (m['ageMin'] ?? 18) as int,

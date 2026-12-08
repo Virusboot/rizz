@@ -45,6 +45,7 @@ class _WebRtcCallScreenState extends State<WebRtcCallScreen> {
   int _secondsElapsed = 0;
   Timer? _timer;
   Timer? _ringTimeoutTimer;
+  Timer? _disconnectGraceTimer;
 
   final RTCVideoRenderer _localRenderer = RTCVideoRenderer();
   final RTCVideoRenderer _remoteRenderer = RTCVideoRenderer();
@@ -64,6 +65,7 @@ class _WebRtcCallScreenState extends State<WebRtcCallScreen> {
   @override
   void initState() {
     super.initState();
+    CallService.activeCallId.value = widget.callId;
     _camEnabled = widget.callType == CallType.video;
     _speakerEnabled = widget.callType == CallType.video;
     _statusLabel = widget.isOutgoing ? 'Ringing...' : 'Connecting...';
@@ -104,8 +106,15 @@ class _WebRtcCallScreenState extends State<WebRtcCallScreen> {
       await _remoteRenderer.initialize();
     } catch (_) {}
 
-    await _setupLocalMedia();
+    final mediaOk = await _setupLocalMedia();
     if (!mounted || _hasEnded) return;
+    if (!mediaOk) {
+      await _finishCall(
+        status: CallStatus.failed,
+        message: 'Could not access microphone or camera.',
+      );
+      return;
+    }
 
     await _createPeerConnection();
     if (!mounted || _hasEnded) return;
@@ -117,7 +126,7 @@ class _WebRtcCallScreenState extends State<WebRtcCallScreen> {
     }
   }
 
-  Future<void> _setupLocalMedia() async {
+  Future<bool> _setupLocalMedia() async {
     try {
       _applySpeakerphone();
       final constraints = <String, dynamic>{
@@ -136,15 +145,14 @@ class _WebRtcCallScreenState extends State<WebRtcCallScreen> {
           t.stop();
         }
         await stream.dispose();
-        return;
+        return false;
       }
       _localStream = stream;
       _localRenderer.srcObject = stream;
       if (mounted) setState(() {});
+      return true;
     } catch (_) {
-      if (mounted) {
-        toast(context, 'Could not access microphone or camera.');
-      }
+      return false;
     }
   }
 
@@ -180,10 +188,24 @@ class _WebRtcCallScreenState extends State<WebRtcCallScreen> {
     pc.onConnectionState = (state) {
       if (!mounted || _hasEnded) return;
       if (state == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
+        _disconnectGraceTimer?.cancel();
         _markConnected();
       } else if (state ==
-              RTCPeerConnectionState.RTCPeerConnectionStateFailed ||
-          state == RTCPeerConnectionState.RTCPeerConnectionStateDisconnected) {
+          RTCPeerConnectionState.RTCPeerConnectionStateDisconnected) {
+        if (mounted && !_hasEnded) {
+          setState(() => _statusLabel = 'Reconnecting...');
+        }
+        try {
+          pc.restartIce();
+        } catch (_) {}
+        _disconnectGraceTimer?.cancel();
+        _disconnectGraceTimer = Timer(const Duration(seconds: 7), () {
+          if (mounted && !_hasEnded) {
+            _finishCall(status: CallStatus.failed, message: 'Connection lost');
+          }
+        });
+      } else if (state == RTCPeerConnectionState.RTCPeerConnectionStateFailed) {
+        _disconnectGraceTimer?.cancel();
         _finishCall(status: CallStatus.failed, message: 'Connection lost');
       }
     };
@@ -226,8 +248,10 @@ class _WebRtcCallScreenState extends State<WebRtcCallScreen> {
         if (sdp != null && type != null) {
           await _peerConnection!
               .setRemoteDescription(RTCSessionDescription(sdp, type));
+          if (!mounted || _hasEnded) return;
           _hasRemoteDescription = true;
           await _flushRemoteCandidates();
+          if (!mounted || _hasEnded) return;
           if (!_answerSent) await _sendAnswer();
         }
       }
@@ -242,6 +266,7 @@ class _WebRtcCallScreenState extends State<WebRtcCallScreen> {
         if (sdp != null && type != null) {
           await _peerConnection!
               .setRemoteDescription(RTCSessionDescription(sdp, type));
+          if (!mounted || _hasEnded) return;
           _hasRemoteDescription = true;
           await _flushRemoteCandidates();
         }
@@ -252,7 +277,9 @@ class _WebRtcCallScreenState extends State<WebRtcCallScreen> {
       widget.callId,
       isCaller: widget.isOutgoing,
     ).listen((snap) async {
+      if (!mounted || _hasEnded) return;
       for (final d in snap.docs) {
+        if (!mounted || _hasEnded) return;
         if (_processedCandidateIds.contains(d.id)) continue;
         _processedCandidateIds.add(d.id);
         final m = d.data();
@@ -370,8 +397,12 @@ class _WebRtcCallScreenState extends State<WebRtcCallScreen> {
     _hasEnded = true;
     _timer?.cancel();
     _ringTimeoutTimer?.cancel();
+    _disconnectGraceTimer?.cancel();
     _callSub?.cancel();
     _candSub?.cancel();
+    if (CallService.activeCallId.value == widget.callId) {
+      CallService.activeCallId.value = null;
+    }
 
     if (sendEnd) {
       await CallService.endCall(widget.callId, status: status);
@@ -388,6 +419,8 @@ class _WebRtcCallScreenState extends State<WebRtcCallScreen> {
       for (final t in _localStream?.getTracks() ?? <MediaStreamTrack>[]) {
         t.stop();
       }
+      _localRenderer.srcObject = null;
+      _remoteRenderer.srcObject = null;
       await _localStream?.dispose();
       await _remoteStream?.dispose();
       await _peerConnection?.close();
@@ -402,8 +435,12 @@ class _WebRtcCallScreenState extends State<WebRtcCallScreen> {
       _hasEnded = true;
       _timer?.cancel();
       _ringTimeoutTimer?.cancel();
+      _disconnectGraceTimer?.cancel();
       _callSub?.cancel();
       _candSub?.cancel();
+      if (CallService.activeCallId.value == widget.callId) {
+        CallService.activeCallId.value = null;
+      }
       CallService.endCall(widget.callId);
       _disposeMedia();
     }
@@ -475,19 +512,25 @@ class _WebRtcCallScreenState extends State<WebRtcCallScreen> {
             Positioned(
               top: MediaQuery.of(context).padding.top + 20,
               left: 20,
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: Colors.black54,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Text(
-                  '${widget.peerName} · ${_formatDuration(_secondsElapsed)}',
-                  style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600),
+              right: 140,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.black54,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Text(
+                    '${widget.peerName} · ${_formatDuration(_secondsElapsed)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600),
+                  ),
                 ),
               ),
             ),

@@ -136,15 +136,112 @@ class AuthGate extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<User?>(
-      stream: FirebaseAuth.instance.authStateChanges(),
+      stream: FirebaseAuth.instance.userChanges(),
       builder: (context, snap) {
         if (snap.connectionState == ConnectionState.waiting) {
           return const Splash();
         }
         final user = snap.data;
         if (user == null) return const AuthScreen();
+        final isPasswordUser =
+            user.providerData.any((p) => p.providerId == 'password');
+        if (isPasswordUser && !user.emailVerified) {
+          return EmailVerificationGateScreen(email: user.email ?? '');
+        }
         return ProfileGate(key: ValueKey(user.uid), uid: user.uid);
       },
+    );
+  }
+}
+
+/// Blocks unverified email/password accounts until the user verifies their email.
+class EmailVerificationGateScreen extends StatefulWidget {
+  final String email;
+  const EmailVerificationGateScreen({super.key, required this.email});
+
+  @override
+  State<EmailVerificationGateScreen> createState() =>
+      _EmailVerificationGateScreenState();
+}
+
+class _EmailVerificationGateScreenState
+    extends State<EmailVerificationGateScreen> {
+  bool _busy = false;
+
+  Future<void> _checkVerified() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final ok = await Backend.checkEmailVerification();
+      if (!mounted) return;
+      if (!ok) {
+        toast(context, 'Not verified yet. Open the link in your email first.');
+      }
+    } catch (e) {
+      if (mounted) toast(context, Backend.friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _resend() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await Backend.sendEmailVerification();
+      if (mounted) toast(context, 'Verification email sent.');
+    } catch (e) {
+      if (mounted) toast(context, Backend.friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: kBg,
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Icon(Icons.mark_email_unread_outlined,
+                      size: 52, color: kBrand),
+                  const SizedBox(height: 16),
+                  Text('Verify your email',
+                      textAlign: TextAlign.center, style: displayStyle(size: 26)),
+                  const SizedBox(height: 10),
+                  Text(
+                    'We sent a verification link to ${widget.email.isEmpty ? 'your email' : widget.email}. Open it, then tap below.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: kMuted, height: 1.4),
+                  ),
+                  const SizedBox(height: 24),
+                  FilledButton(
+                    onPressed: _busy ? null : _checkVerified,
+                    child: Text(_busy ? 'Checking...' : "I've verified — Continue"),
+                  ),
+                  const SizedBox(height: 10),
+                  OutlinedButton(
+                    onPressed: _busy ? null : _resend,
+                    child: const Text('Resend verification link'),
+                  ),
+                  const SizedBox(height: 10),
+                  TextButton(
+                    onPressed: _busy ? null : Backend.signOut,
+                    child: const Text('Sign out'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -158,8 +255,14 @@ class ProfileGate extends StatefulWidget {
 }
 
 class _ProfileGateState extends State<ProfileGate> {
-  late final Stream<DocumentSnapshot<Json>> stream =
+  late Stream<DocumentSnapshot<Json>> stream =
       Backend.userRef(widget.uid).snapshots();
+
+  void _retry() {
+    setState(() {
+      stream = Backend.userRef(widget.uid).snapshots();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -172,12 +275,23 @@ class _ProfileGateState extends State<ProfileGate> {
           builder: (context, snap) {
             if (snap.hasError) {
               return Scaffold(
-                body: EmptyState(
-                  icon: Icons.wifi_off,
-                  title: 'Could not load your profile',
-                  body: Backend.friendlyError(snap.error!),
-                  cta: 'Sign out',
-                  onCta: Backend.signOut,
+                body: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      EmptyState(
+                        icon: Icons.wifi_off,
+                        title: 'Could not load your profile',
+                        body: Backend.friendlyError(snap.error!),
+                        cta: 'Retry',
+                        onCta: _retry,
+                      ),
+                      TextButton(
+                        onPressed: Backend.signOut,
+                        child: const Text('Sign out'),
+                      ),
+                    ],
+                  ),
                 ),
               );
             }
@@ -185,11 +299,119 @@ class _ProfileGateState extends State<ProfileGate> {
             final doc = snap.data!;
             if (!doc.exists) return const OnboardingScreen();
             final me = AppUser.fromDoc(doc);
+            if (me.suspended) return SuspendedScreen(me: me);
             if (!me.onboarded) return const OnboardingScreen();
             return Shell(me: me);
           },
         );
       },
+    );
+  }
+}
+
+/// Shown when an account has been suspended by moderation.
+class SuspendedScreen extends StatefulWidget {
+  final AppUser me;
+  const SuspendedScreen({super.key, required this.me});
+
+  @override
+  State<SuspendedScreen> createState() => _SuspendedScreenState();
+}
+
+class _SuspendedScreenState extends State<SuspendedScreen> {
+  final TextEditingController _appealCtrl = TextEditingController();
+  bool _submitting = false;
+  bool _submitted = false;
+
+  @override
+  void dispose() {
+    _appealCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submitAppeal() async {
+    final reason = _appealCtrl.text.trim();
+    if (reason.length < 10) {
+      toast(context, 'Please explain why this suspension should be reviewed.');
+      return;
+    }
+    setState(() => _submitting = true);
+    try {
+      await Backend.submitAppeal(reason);
+      if (!mounted) return;
+      setState(() => _submitted = true);
+      toast(context, 'Appeal submitted for review.');
+    } catch (e) {
+      if (mounted) toast(context, Backend.friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reason = widget.me.suspendReason?.trim();
+    return Scaffold(
+      backgroundColor: kBg,
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Icon(Icons.gpp_bad_outlined, size: 52, color: kBrand),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Account suspended',
+                    textAlign: TextAlign.center,
+                    style: displayStyle(size: 26),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    (reason != null && reason.isNotEmpty)
+                        ? reason
+                        : 'Your account was suspended for violating Hookin community guidelines.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: kMuted, height: 1.4),
+                  ),
+                  const SizedBox(height: 24),
+                  if (_submitted)
+                    const Text(
+                      'Your appeal has been received. Our team will review it.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    )
+                  else ...[
+                    TextField(
+                      controller: _appealCtrl,
+                      maxLines: 3,
+                      maxLength: 500,
+                      decoration: const InputDecoration(
+                        labelText: 'Appeal reason',
+                        hintText: 'Share any context for moderation review...',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton(
+                      onPressed: _submitting ? null : _submitAppeal,
+                      child: Text(_submitting ? 'Submitting...' : 'Submit appeal'),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  TextButton(
+                    onPressed: Backend.signOut,
+                    child: const Text('Sign out'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

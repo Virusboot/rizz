@@ -344,19 +344,6 @@ class _SparksScreenState extends State<SparksScreen> {
   late AppUser me;
   bool busy = false;
 
-  Future<void> _refillSpark([AppUser? u]) async {
-    await Backend.resetSpark();
-    final fresh = await Backend.getMe();
-    if (!mounted) return;
-    if (fresh != null) {
-      setState(() => me = fresh);
-      toast(context, 'Free Spark refilled');
-      if (u != null) {
-        await _confirmSpark(u);
-      }
-    }
-  }
-
   @override
   void initState() {
     super.initState();
@@ -375,7 +362,7 @@ class _SparksScreenState extends State<SparksScreen> {
     if (busy) return;
 
     if (!me.canSpark) {
-      final refill = await showModalBottomSheet<bool>(
+      await showModalBottomSheet<void>(
         context: context,
         backgroundColor: Colors.white,
         shape: const RoundedRectangleBorder(
@@ -415,32 +402,22 @@ class _SparksScreenState extends State<SparksScreen> {
                   textAlign: TextAlign.center,
                   style: const TextStyle(fontSize: 13, color: kMuted),
                 ),
-                const SizedBox(height: 24),
-                FilledButton.icon(
+                const SizedBox(height: 16),
+                FilledButton(
                   style: FilledButton.styleFrom(
                     backgroundColor: kBrand,
                     minimumSize: const Size.fromHeight(50),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                   ),
-                  icon: const Icon(Icons.refresh_rounded, size: 20),
-                  label: const Text('Free Spark Refill (Test Refill)',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                  onPressed: () => Navigator.pop(ctx, true),
-                ),
-                const SizedBox(height: 8),
-                TextButton(
                   onPressed: () => Navigator.pop(ctx, false),
-                  child: const Text('Close', style: TextStyle(color: kMuted)),
+                  child: const Text('Got it',
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
                 ),
               ],
             ),
           ),
         ),
       );
-
-      if (refill == true) {
-        await _refillSpark(u);
-      }
       return;
     }
 
@@ -532,11 +509,12 @@ class _SparksScreenState extends State<SparksScreen> {
     setState(() => busy = true);
     try {
       final matchId = await Backend.like(me, u, spark: true);
+      if (!mounted) return;
       widget.pool.removeUser(u.uid);
       setState(() {
         me = me.copyWith(lastSparkAt: DateTime.now());
       });
-      if (mounted) toast(context, 'Spark sent to ${u.name}');
+      toast(context, 'Spark sent to ${u.name}');
       if (matchId != null && mounted) {
         await showMatchDialog(context, me: me, other: u, matchId: matchId);
       }
@@ -761,23 +739,6 @@ class _SparksScreenState extends State<SparksScreen> {
                 ],
               ),
             ),
-            if (!me.canSpark) ...[
-              const SizedBox(width: 8),
-              TextButton(
-                style: TextButton.styleFrom(
-                  backgroundColor: Colors.white,
-                  foregroundColor: kInk,
-                  side: const BorderSide(color: kLine),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  shape: const StadiumBorder(),
-                ),
-                onPressed: () => _refillSpark(),
-                child: const Text('Refill',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-              ),
-            ],
           ],
         ),
       ),
@@ -788,6 +749,15 @@ class _SparksScreenState extends State<SparksScreen> {
             final pool = widget.pool;
             if (pool.loading && pool.pool.isEmpty) {
               return const Center(child: CircularProgressIndicator());
+            }
+            if (pool.error != null && pool.pool.isEmpty) {
+              return EmptyState(
+                icon: Icons.wifi_off,
+                title: 'Could not load picks',
+                body: pool.error!,
+                cta: 'Try again',
+                onCta: () => widget.pool.load(me),
+              );
             }
             final picks = pool.pool.take(12).toList();
             if (picks.isEmpty) {

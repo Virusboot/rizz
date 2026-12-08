@@ -1,13 +1,17 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:image_picker/image_picker.dart';
 
+import 'cloudinary_config.dart';
 import 'models.dart';
 import 'demo_data.dart';
 
@@ -70,11 +74,27 @@ class Backend {
           return 'Enter a valid phone number with country code.';
         case 'requires-recent-login':
           return 'Please sign in again and retry.';
+        case 'credential-already-in-use':
+          return 'This Google account is already linked to another Hookin account.';
+        case 'provider-already-linked':
+          return 'This sign-in method is already linked to your account.';
+        case 'account-exists-with-different-credential':
+          return 'An account already exists with this email using a different sign-in method.';
       }
       if (e.message != null && e.message!.contains('CONFIGURATION_NOT_FOUND')) {
         return 'Email/Password sign-in is not turned on in Firebase Console. Enable it in Authentication > Sign-in method.';
       }
       return e.message ?? 'Something went wrong.';
+    }
+    if (e is GoogleSignInException) {
+      switch (e.code) {
+        case GoogleSignInExceptionCode.canceled:
+          return 'Google sign-in was cancelled.';
+        case GoogleSignInExceptionCode.clientConfigurationError:
+          return 'Google sign-in is not configured correctly.';
+        default:
+          return e.description ?? 'Google sign-in failed. Please try again.';
+      }
     }
     if (e is FirebaseException) {
       if (e.code == 'permission-denied') {
@@ -102,15 +122,36 @@ class Backend {
         email: email.trim(), password: password);
   }
 
-  /// Signs in with Google via Firebase Auth provider flow (free Spark plan).
-  static Future<UserCredential> signInWithGoogle() =>
-      auth.signInWithProvider(GoogleAuthProvider());
+  static Future<void>? _googleInit;
+
+  static Future<void> _ensureGoogleSignIn() async {
+    try {
+      await (_googleInit ??= GoogleSignIn.instance.initialize());
+    } catch (_) {
+      _googleInit = null;
+      rethrow;
+    }
+  }
+
+  static Future<OAuthCredential> _googleCredential() async {
+    await _ensureGoogleSignIn();
+    final account = await GoogleSignIn.instance.authenticate();
+    final idToken = account.authentication.idToken;
+    if (idToken == null || idToken.isEmpty) {
+      throw Exception('Google sign-in did not return an ID token.');
+    }
+    return GoogleAuthProvider.credential(idToken: idToken);
+  }
+
+  /// Signs in with native Google Sign-In and exchanges the ID token with Firebase Auth.
+  static Future<UserCredential> signInWithGoogle() async =>
+      auth.signInWithCredential(await _googleCredential());
 
   /// Links a Google account to the currently signed-in user where supported.
   static Future<void> linkGoogleAccount() async {
     final user = auth.currentUser;
     if (user == null) throw Exception('No user signed in.');
-    await user.linkWithProvider(GoogleAuthProvider());
+    await user.linkWithCredential(await _googleCredential());
   }
 
   static Future<void> resetPassword(String email) =>
@@ -164,6 +205,10 @@ class Backend {
         await userRef(uid).collection('tokens').doc(t).delete();
       }
     } catch (_) {}
+    try {
+      await _ensureGoogleSignIn();
+      await GoogleSignIn.instance.signOut();
+    } catch (_) {}
     await auth.signOut();
   }
 
@@ -200,13 +245,6 @@ class Backend {
       } catch (_) {}
     }
     return ok;
-  }
-
-  /// Directly marks email as verified in Firestore
-  static Future<void> markEmailVerifiedDirect() async {
-    try {
-      await userRef(uid).update({'emailVerified': true});
-    } catch (_) {}
   }
 
   /// Returns true if the email is verified, otherwise re-sends the link.
@@ -249,12 +287,13 @@ class Backend {
     if (!isEligibleAge(age)) {
       throw Exception('Hookin is available for adults aged 18 to 55.');
     }
-    final safePhotos = photos.isNotEmpty
-        ? photos
-        : [
-            'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=600&auto=format&fit=crop&q=80',
-            'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=600&auto=format&fit=crop&q=80',
-          ];
+    if (photos.isEmpty) {
+      throw Exception('Please add at least 1 photo to create your profile.');
+    }
+    final effectiveShowStatus =
+        requiresRomanticDisclosure(relationshipStatus)
+            ? true
+            : showRelationshipStatus;
     final batch = db.batch();
     batch.set(userRef(uid), {
       'name': name.trim(),
@@ -263,10 +302,10 @@ class Backend {
       'interestedIn': interestedIn,
       'intent': intent.name,
       'relationshipStatus': relationshipStatus.name,
-      'showRelationshipStatus': showRelationshipStatus,
+      'showRelationshipStatus': effectiveShowStatus,
       'city': city.trim(),
       'prompts': prompts.map((p) => p.toMap()).toList(),
-      'photos': safePhotos,
+      'photos': photos,
       'verified': false,
       'verifyPending': false,
       'paused': false,
@@ -308,8 +347,12 @@ class Backend {
     };
     if (relationshipStatus != null) {
       data['relationshipStatus'] = relationshipStatus.name;
-    }
-    if (showRelationshipStatus != null) {
+      if (requiresRomanticDisclosure(relationshipStatus)) {
+        data['showRelationshipStatus'] = true;
+      } else if (showRelationshipStatus != null) {
+        data['showRelationshipStatus'] = showRelationshipStatus;
+      }
+    } else if (showRelationshipStatus != null) {
       data['showRelationshipStatus'] = showRelationshipStatus;
     }
     if (occupation != null) data['occupation'] = occupation.trim();
@@ -361,7 +404,7 @@ class Backend {
       final ts = p.data()?['dob'];
       if (ts is Timestamp) {
         final age = ageFrom(ts.toDate());
-        if (age != me.age && age >= 18) updates['age'] = age;
+        if (age != me.age && isEligibleAge(age)) updates['age'] = age;
       }
     } catch (_) {}
     try {
@@ -379,6 +422,63 @@ class Backend {
 
   // ---------------------------------------------------------------- photos
 
+  static Future<String> _uploadToCloudinary(
+    Uint8List bytes, {
+    required String folder,
+  }) async {
+    if (!CloudinaryConfig.isConfigured) {
+      throw Exception(
+        'Image upload is not configured yet. Add your free Cloudinary cloudName and unsigned uploadPreset in lib/cloudinary_config.dart.',
+      );
+    }
+    final cloud = CloudinaryConfig.cloudName.trim();
+    final preset = CloudinaryConfig.uploadPreset.trim();
+    final uri = Uri.parse('https://api.cloudinary.com/v1_1/$cloud/image/upload');
+    final boundary = '----HookinBoundary${DateTime.now().millisecondsSinceEpoch}';
+
+    final body = BytesBuilder();
+    void addField(String name, String value) {
+      body.add(utf8.encode(
+        '--$boundary\r\n'
+        'Content-Disposition: form-data; name="$name"\r\n\r\n'
+        '$value\r\n',
+      ));
+    }
+
+    addField('upload_preset', preset);
+    addField('folder', 'hookin/$folder');
+    body.add(utf8.encode(
+      '--$boundary\r\n'
+      'Content-Disposition: form-data; name="file"; filename="upload.jpg"\r\n'
+      'Content-Type: image/jpeg\r\n\r\n',
+    ));
+    body.add(bytes);
+    body.add(utf8.encode('\r\n--$boundary--\r\n'));
+
+    final client = HttpClient();
+    try {
+      final req = await client.postUrl(uri);
+      req.headers.set(
+        HttpHeaders.contentTypeHeader,
+        'multipart/form-data; boundary=$boundary',
+      );
+      req.add(body.toBytes());
+      final res = await req.close();
+      final resText = await res.transform(utf8.decoder).join();
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        throw Exception('Image upload failed (${res.statusCode}).');
+      }
+      final decoded = jsonDecode(resText) as Map<String, dynamic>;
+      final url = decoded['secure_url'] as String?;
+      if (url == null || url.isEmpty) {
+        throw Exception('Image upload did not return a URL.');
+      }
+      return url;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   static Future<String?> pickAndUploadPhoto() async {
     final x = await ImagePicker().pickImage(
       source: ImageSource.gallery,
@@ -388,25 +488,21 @@ class Backend {
     );
     if (x == null) return null;
     final bytes = await x.readAsBytes();
-    try {
-      final ref = storage
-          .ref('photos/$uid/${DateTime.now().millisecondsSinceEpoch}.jpg');
-      await ref.putData(bytes, SettableMetadata(contentType: 'image/jpeg'));
-      return await ref.getDownloadURL();
-    } catch (_) {
-      // Fallback if Firebase Storage is not initialized yet: embed compressed data URI.
-      return 'data:image/jpeg;base64,${base64Encode(bytes)}';
+    if (bytes.length > 6 * 1024 * 1024) {
+      throw Exception('Photo must be smaller than 6 MB.');
     }
+    return _uploadToCloudinary(bytes, folder: 'photos/$uid');
   }
 
   static Future<void> deletePhotoFile(String url) async {
     if (!url.startsWith('http')) return;
+    if (!url.contains('firebasestorage.googleapis.com')) return;
     try {
       await storage.refFromURL(url).delete();
     } catch (_) {}
   }
 
-  /// Takes a selfie and verifies the profile.
+  /// Takes a selfie and submits the profile for verification review.
   static Future<bool> submitSelfie(
       {ImageSource source = ImageSource.camera}) async {
     final x = await ImagePicker().pickImage(
@@ -417,19 +513,16 @@ class Backend {
     );
     if (x == null) return false;
     final bytes = await x.readAsBytes();
-    try {
-      await storage
-          .ref('verifications/$uid/selfie.jpg')
-          .putData(bytes, SettableMetadata(contentType: 'image/jpeg'));
-    } catch (_) {}
-
-    try {
-      await userRef(uid).update({'verified': true, 'verifyPending': false});
-    } catch (_) {
-      try {
-        await userRef(uid).update({'verifyPending': true});
-      } catch (_) {}
+    if (bytes.length > 6 * 1024 * 1024) {
+      throw Exception('Selfie must be smaller than 6 MB.');
     }
+    final selfieUrl =
+        await _uploadToCloudinary(bytes, folder: 'verifications/$uid');
+    await userRef(uid).collection('private').doc('info').set({
+      'verificationSelfieUrl': selfieUrl,
+      'verificationSubmittedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+    await userRef(uid).update({'verifyPending': true});
     return true;
   }
 
@@ -456,6 +549,7 @@ class Backend {
       a.city.trim().toLowerCase() == b.city.trim().toLowerCase();
 
   static bool _eligible(AppUser me, AppUser u) {
+    if (u.suspended) return false;
     if (u.photos.isEmpty) return false;
     if (!wants(me.interestedIn, u.gender)) return false;
     if (!wants(u.interestedIn, me.gender)) return false;
@@ -502,8 +596,8 @@ class Backend {
     final scored = <MapEntry<AppUser, double>>[];
     DocumentSnapshot<Json>? cursor;
     try {
-      for (var page = 0; page < 5; page++) {
-        var pq = q.limit(300);
+      for (var page = 0; page < 3; page++) {
+        var pq = q.limit(50);
         if (cursor != null) pq = pq.startAfterDocument(cursor);
         final snap = await pq.get();
         for (final d in snap.docs) {
@@ -512,7 +606,7 @@ class Backend {
           if (!_eligible(me, u)) continue;
           scored.add(MapEntry(u, _score(me, u) + rnd.nextDouble() * 2));
         }
-        if (snap.docs.length < 300 || scored.length >= 100) break;
+        if (snap.docs.length < 50 || scored.length >= 40) break;
         cursor = snap.docs.last;
       }
     } on FirebaseException catch (e) {
@@ -522,6 +616,7 @@ class Backend {
     }
     scored.sort((a, b) => b.value.compareTo(a.value));
     final result = scored.map((e) => e.key).toList();
+    if (!kDebugMode) return result;
     final demoCandidates = kDemoProfiles.where((u) {
       if (exclude.contains(u.uid)) return false;
       if (!wants(me.interestedIn, u.gender)) return false;
@@ -533,6 +628,7 @@ class Backend {
 
   static Future<AppUser?> _safeUser(String id) async {
     if (id.startsWith('demo_')) {
+      if (!kDebugMode) return null;
       try {
         return kDemoProfiles.firstWhere((u) => u.uid == id);
       } catch (_) {
@@ -543,7 +639,7 @@ class Backend {
       final d = await userRef(id).get();
       if (!d.exists) return null;
       final u = AppUser.fromDoc(d);
-      return u.onboarded ? u : null;
+      return (u.onboarded && !u.suspended) ? u : null;
     } catch (_) {
       return null;
     }
@@ -591,7 +687,7 @@ class Backend {
     }
 
     // If fewer than 3 real likes, provide demo likes matching the user's preferences
-    if (out.length < 3) {
+    if (kDebugMode && out.length < 3) {
       final myUser = me ?? await getMe();
       final showGender = myUser?.interestedIn;
       final candidates = kDemoProfiles.where((d) {
@@ -618,13 +714,6 @@ class Backend {
 
   // ---------------------------------------------------------- like / match
 
-  /// Resets user's weekly Spark (useful for testing or promo refill)
-  static Future<void> resetSpark() async {
-    try {
-      await userRef(uid).update({'lastSparkAt': null});
-    } catch (_) {}
-  }
-
   /// Likes [other]. Returns the match id if it became a match, else null.
   /// Runs in a transaction so two people liking at once still match.
   static Future<String?> like(AppUser me, AppUser other,
@@ -635,13 +724,7 @@ class Backend {
     final myId = uid;
     final cleanComment = comment?.trim();
     try {
-      final res = await _likeTx(myId, me, other, spark, cleanComment);
-      if (spark) {
-        try {
-          await userRef(myId).update({'lastSparkAt': FieldValue.serverTimestamp()});
-        } catch (_) {}
-      }
-      return res;
+      return await _likeTx(myId, me, other, spark, cleanComment);
     } on FirebaseException catch (e) {
       if (other.uid.startsWith('demo_')) {
         final id = matchIdFor(myId, other.uid);
@@ -708,6 +791,8 @@ class Backend {
       String myId, AppUser me, AppUser other, bool spark, String? comment) {
     return db.runTransaction<String?>((tx) async {
       final theirs = await tx.get(likes.doc('${other.uid}_$myId'));
+      final id = matchIdFor(myId, other.uid);
+      final existingMatch = await tx.get(matches.doc(id));
       tx.set(likes.doc('${myId}_${other.uid}'), {
         'from': myId,
         'to': other.uid,
@@ -720,7 +805,7 @@ class Backend {
       }
       final isDemo = other.uid.startsWith('demo_');
       if (!theirs.exists && !isDemo) return null;
-      final id = matchIdFor(myId, other.uid);
+      if (existingMatch.exists) return id;
       final hasComment = comment != null && comment.isNotEmpty;
       tx.set(matches.doc(id), {
         'users': [myId, other.uid],
@@ -869,15 +954,8 @@ class Backend {
     if (bytes.length > 5 * 1024 * 1024) {
       throw Exception('Image must be smaller than 5 MB.');
     }
-    String mediaUrl;
-    try {
-      final ref = storage.ref(
-          'chat_media/$matchId/$uid/${DateTime.now().millisecondsSinceEpoch}.jpg');
-      await ref.putData(bytes, SettableMetadata(contentType: 'image/jpeg'));
-      mediaUrl = await ref.getDownloadURL();
-    } catch (_) {
-      mediaUrl = 'data:image/jpeg;base64,${base64Encode(bytes)}';
-    }
+    final mediaUrl =
+        await _uploadToCloudinary(bytes, folder: 'chat_media/$matchId/$uid');
 
     final mRef = matches.doc(matchId);
     final batch = db.batch();
@@ -894,7 +972,7 @@ class Backend {
     });
     await batch.commit();
 
-    if (otherId != null && otherId.startsWith('demo_')) {
+    if (kDebugMode && otherId != null && otherId.startsWith('demo_')) {
       _scheduleDemoReply(matchId, otherId, 'Nice photo!');
     }
   }
@@ -910,20 +988,34 @@ class Backend {
     }
   }
 
-  /// Deletes a match and its messages. Used for unmatch and block.
+  static Future<void> _deletePairLikes(String a, String b) async {
+    for (final docId in ['${a}_$b', '${b}_$a']) {
+      try {
+        await likes.doc(docId).delete();
+      } catch (_) {}
+    }
+  }
+
+  /// Deletes a match, its messages, and mutual like docs. Used for unmatch and block.
   static Future<void> removeMatch(String matchId) async {
-    try {
-      for (var round = 0; round < 25; round++) {
-        final msgs =
-            await matches.doc(matchId).collection('messages').limit(400).get();
-        if (msgs.docs.isEmpty) break;
-        // Small batches: each message delete runs a rules lookup, and a
-        // batch may only do 20 lookups.
-        await _deleteRefs(msgs.docs.map((d) => d.reference).toList(),
-            chunk: 10);
-      }
+    final matchDoc = await matches.doc(matchId).get();
+    final usersList = matchDoc.exists
+        ? List<String>.from((matchDoc.data()?['users'] ?? <dynamic>[]) as List)
+        : <String>[];
+    while (true) {
+      final msgs =
+          await matches.doc(matchId).collection('messages').limit(200).get();
+      if (msgs.docs.isEmpty) break;
+      // Small batches: each message delete runs a rules lookup, and a
+      // batch may only do 20 lookups.
+      await _deleteRefs(msgs.docs.map((d) => d.reference).toList(), chunk: 10);
+    }
+    if (matchDoc.exists) {
       await matches.doc(matchId).delete();
-    } catch (_) {}
+    }
+    if (usersList.length == 2) {
+      await _deletePairLikes(usersList[0], usersList[1]);
+    }
   }
 
   // ---------------------------------------------------------------- events
@@ -932,19 +1024,25 @@ class Backend {
   static final List<HookinEvent> _localCreatedEvents = <HookinEvent>[];
 
   static Future<List<HookinEvent>> events() async {
-    final out = <HookinEvent>[..._localCreatedEvents];
-    try {
-      final snap = await eventsCol.orderBy('dateTime').limit(40).get();
-      for (final d in snap.docs) {
-        out.add(HookinEvent.fromDoc(d));
-      }
-    } catch (_) {}
+    final out = <HookinEvent>[...(kDebugMode ? _localCreatedEvents : const <HookinEvent>[])];
+    final cutoff = Timestamp.fromDate(
+        DateTime.now().subtract(const Duration(hours: 2)));
+    final snap = await eventsCol
+        .where('dateTime', isGreaterThanOrEqualTo: cutoff)
+        .orderBy('dateTime')
+        .limit(40)
+        .get();
+    for (final d in snap.docs) {
+      out.add(HookinEvent.fromDoc(d));
+    }
 
-    for (final e in kDemoEvents) {
-      if (out.any((x) => x.id == e.id)) continue;
-      final joined = _localDemoRsvps.contains(e.id);
-      final list = joined ? <String>[...e.attendees, uid] : e.attendees;
-      out.add(e.copyWith(attendees: list));
+    if (kDebugMode) {
+      for (final e in kDemoEvents) {
+        if (out.any((x) => x.id == e.id)) continue;
+        final joined = _localDemoRsvps.contains(e.id);
+        final list = joined ? <String>[...e.attendees, uid] : e.attendees;
+        out.add(e.copyWith(attendees: list));
+      }
     }
     out.sort((a, b) => a.dateTime.compareTo(b.dateTime));
     return out;
@@ -952,12 +1050,15 @@ class Backend {
 
   static Future<void> toggleEventRsvp(HookinEvent e, bool join) async {
     if (e.cancelled) throw Exception('This event has been cancelled.');
+    if (e.dateTime.isBefore(DateTime.now().subtract(const Duration(hours: 2)))) {
+      throw Exception('This event has already ended.');
+    }
     if (join &&
         !e.attendees.contains(uid) &&
         e.attendees.length >= e.maxAttendees) {
       throw Exception('This event is at full capacity.');
     }
-    if (e.id.startsWith('demo_') || e.id.startsWith('local_')) {
+    if (kDebugMode && (e.id.startsWith('demo_') || e.id.startsWith('local_'))) {
       if (join) {
         _localDemoRsvps.add(e.id);
       } else {
@@ -973,39 +1074,33 @@ class Backend {
       }
       return;
     }
-    try {
-      await db.runTransaction<void>((tx) async {
-        final ref = eventsCol.doc(e.id);
-        final snap = await tx.get(ref);
-        if (!snap.exists) throw Exception('Event not found.');
-        final data = snap.data()!;
-        if ((data['cancelled'] ?? false) as bool) {
-          throw Exception('This event has been cancelled.');
-        }
-        final attendees =
-            List<String>.from((data['attendees'] ?? <dynamic>[]) as List);
-        final maxCap = (data['maxAttendees'] ?? 24) as int;
-        if (join) {
-          if (attendees.contains(uid)) return;
-          if (attendees.length >= maxCap) {
-            throw Exception('This event is at full capacity.');
-          }
-          attendees.add(uid);
-        } else {
-          attendees.remove(uid);
-        }
-        tx.update(ref, {'attendees': attendees});
-      });
-    } on FirebaseException catch (err) {
-      if (err.code == 'permission-denied' || err.code == 'failed-precondition') {
-        rethrow;
+    await db.runTransaction<void>((tx) async {
+      final ref = eventsCol.doc(e.id);
+      final snap = await tx.get(ref);
+      if (!snap.exists) throw Exception('Event not found.');
+      final data = snap.data()!;
+      if ((data['cancelled'] ?? false) as bool) {
+        throw Exception('This event has been cancelled.');
       }
+      final eventAt = (data['dateTime'] as Timestamp?)?.toDate();
+      if (eventAt != null &&
+          eventAt.isBefore(DateTime.now().subtract(const Duration(hours: 2)))) {
+        throw Exception('This event has already ended.');
+      }
+      final attendees =
+          List<String>.from((data['attendees'] ?? <dynamic>[]) as List);
+      final maxCap = (data['maxAttendees'] ?? 24) as int;
       if (join) {
-        _localDemoRsvps.add(e.id);
+        if (attendees.contains(uid)) return;
+        if (attendees.length >= maxCap) {
+          throw Exception('This event is at full capacity.');
+        }
+        attendees.add(uid);
       } else {
-        _localDemoRsvps.remove(e.id);
+        attendees.remove(uid);
       }
-    }
+      tx.update(ref, {'attendees': attendees});
+    });
   }
 
   static Future<void> createEvent({
@@ -1016,32 +1111,18 @@ class Backend {
     required String description,
     required DateTime dateTime,
   }) async {
-    try {
-      await eventsCol.add({
-        'title': title.trim(),
-        'category': category,
-        'city': city.trim(),
-        'description': description.trim(),
-        'dateTime': Timestamp.fromDate(dateTime),
-        'hostId': host.uid,
-        'hostName': host.name,
-        'attendees': [host.uid],
-        'maxAttendees': 24,
-        'createdAt': FieldValue.serverTimestamp(),
-      });
-    } catch (_) {
-      _localCreatedEvents.add(HookinEvent(
-        id: 'local_${DateTime.now().millisecondsSinceEpoch}',
-        title: title.trim(),
-        category: category,
-        city: city.trim(),
-        dateTime: dateTime,
-        hostId: host.uid,
-        hostName: host.name,
-        description: description.trim(),
-        attendees: [host.uid],
-      ));
-    }
+    await eventsCol.add({
+      'title': title.trim(),
+      'category': category,
+      'city': city.trim(),
+      'description': description.trim(),
+      'dateTime': Timestamp.fromDate(dateTime),
+      'hostId': host.uid,
+      'hostName': host.name,
+      'attendees': [host.uid],
+      'maxAttendees': 24,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
   }
 
   static Future<void> cancelEvent(String eventId) async {
@@ -1085,6 +1166,7 @@ class Backend {
       'blocked': otherId,
       'createdAt': FieldValue.serverTimestamp(),
     });
+    await _deletePairLikes(uid, otherId);
     await removeMatch(matchIdFor(uid, otherId));
   }
 
@@ -1177,7 +1259,7 @@ class Backend {
       await user.reauthenticateWithCredential(
           EmailAuthProvider.credential(email: email, password: password));
     } else if (hasGoogle) {
-      await user.reauthenticateWithProvider(GoogleAuthProvider());
+      await user.reauthenticateWithCredential(await _googleCredential());
     }
 
     deleting.value = true;
@@ -1186,7 +1268,44 @@ class Backend {
 
       final ms = await matches.where('users', arrayContains: id).get();
       for (final m in ms.docs) {
+        try {
+          final chatFiles = await storage.ref('chat_media/${m.id}/$id').listAll();
+          for (final f in chatFiles.items) {
+            try {
+              await f.delete();
+            } catch (_) {}
+          }
+        } catch (_) {}
         await removeMatch(m.id);
+      }
+
+      // Clean up call documents & candidate subcollections where this user participated.
+      final callerCalls =
+          await db.collection('calls').where('callerId', isEqualTo: id).get();
+      final calleeCalls =
+          await db.collection('calls').where('calleeId', isEqualTo: id).get();
+      for (final c in [...callerCalls.docs, ...calleeCalls.docs]) {
+        for (final sub in const ['callerCandidates', 'calleeCandidates']) {
+          try {
+            final candSnap = await c.reference.collection(sub).limit(400).get();
+            if (candSnap.docs.isNotEmpty) {
+              await _deleteRefs(candSnap.docs.map((d) => d.reference).toList(),
+                  chunk: 10);
+            }
+          } catch (_) {}
+        }
+        try {
+          await c.reference.delete();
+        } catch (_) {}
+      }
+
+      // Clean up events hosted by this user.
+      final hostedEvents =
+          await eventsCol.where('hostId', isEqualTo: id).get();
+      if (hostedEvents.docs.isNotEmpty) {
+        await _deleteRefs(
+            hostedEvents.docs.map((d) => d.reference).toList(),
+            chunk: 10);
       }
 
       final sent = await likes.where('from', isEqualTo: id).get();
@@ -1223,6 +1342,10 @@ class Backend {
         userRef(id),
       ]);
       await user.delete();
+      try {
+        await _ensureGoogleSignIn();
+        await GoogleSignIn.instance.signOut();
+      } catch (_) {}
     } finally {
       deleting.value = false;
     }
