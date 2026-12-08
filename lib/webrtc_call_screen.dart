@@ -483,7 +483,7 @@ class _WebRtcCallScreenState extends State<WebRtcCallScreen> {
                         ? _formatDuration(_secondsElapsed)
                         : _statusLabel,
                     style: const TextStyle(
-                      color: Color(0xFFB5A9AC),
+                      color: Color(0xFFBDBDBD),
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
                     ),

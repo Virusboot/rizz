@@ -130,7 +130,7 @@ class _IncomingCallScreenState extends State<IncomingCallScreen>
               Text(
                 isVideo ? 'Incoming video call' : 'Incoming audio call',
                 style: const TextStyle(
-                  color: Color(0xFFB5A9AC),
+                  color: Color(0xFFBDBDBD),
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
                 ),
@@ -157,7 +157,7 @@ class _IncomingCallScreenState extends State<IncomingCallScreen>
               const SizedBox(height: 8),
               const Text(
                 'Hookin encrypted 1-to-1 call',
-                style: TextStyle(color: Color(0xFFB5A9AC), fontSize: 13.5),
+                style: TextStyle(color: Color(0xFFBDBDBD), fontSize: 13.5),
               ),
               const Spacer(),
               Row(

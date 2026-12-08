@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-const kBrand = Color(0xFF3E2329); // Dark Chocolate Espresso (Hinge-style)
-const kBrandOrange = Color(0xFF6B3B45); // Warm Cocoa companion
-const kBrandSoft = Color(0xFFF4ECEE); // Soft Warm Cocoa tint
-const kInk = Color(0xFF1A1214);
-const kMuted = Color(0xFF6E6265);
-const kSoft = Color(0xFFF6F3F2);
-const kBg = Color(0xFFFFFFFF);
-const kLine = Color(0xFFEBE4E4);
+const kBrand = Color(0xFF000000); // Pure Black primary
+const kBrandOrange = Color(0xFF222222); // Neutral dark accent
+const kBrandSoft = Color(0xFFF5F5F5); // Crisp light neutral tint
+const kInk = Color(0xFF000000); // Pure Black text & ink
+const kMuted = Color(0xFF666666); // Neutral secondary text
+const kSoft = Color(0xFFF5F5F5); // Light surface fill
+const kBg = Color(0xFFFFFFFF); // Pure White background
+const kLine = Color(0xFFE5E5E5); // Crisp neutral hairline
 
 /// Editorial serif display style for screen titles, profile names, and prompts.
 TextStyle displayStyle({
@@ -28,10 +28,15 @@ TextStyle displayStyle({
 }
 
 ThemeData buildTheme() {
-  final scheme = ColorScheme.fromSeed(
-    seedColor: kBrand,
-    brightness: Brightness.light,
-  ).copyWith(surface: kBg, primary: kBrand, onPrimary: Colors.white);
+  const scheme = ColorScheme.light(
+    primary: kBrand,
+    onPrimary: Colors.white,
+    secondary: kBrand,
+    onSecondary: Colors.white,
+    surface: kBg,
+    onSurface: kInk,
+    outline: kLine,
+  );
 
   final baseText = ThemeData.light().textTheme.apply(
         bodyColor: kInk,

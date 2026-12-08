@@ -169,7 +169,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
           color: kInk,
-          border: Border(top: BorderSide(color: Color(0xFF2B2023), width: 0.8)),
+          border: Border(top: BorderSide(color: Color(0xFF222222), width: 0.8)),
         ),
         child: SafeArea(
           top: false,
@@ -217,7 +217,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                   child: Icon(
                     sel ? activeIcon : inactiveIcon,
                     size: 24,
-                    color: sel ? Colors.white : const Color(0xFF8C8184),
+                    color: sel ? Colors.white : const Color(0xFF888888),
                   ),
                 ),
                 const SizedBox(height: 5),
