@@ -1,8 +1,11 @@
+import 'dart:typed_data';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rizz/backend.dart';
 import 'package:rizz/call_config.dart';
 import 'package:rizz/call_service.dart';
+import 'package:rizz/cloudinary_config.dart';
 import 'package:rizz/models.dart';
 
 void main() {
@@ -395,5 +398,92 @@ void main() {
       now: now,
     );
     expect(filtered.map((e) => e.id).toList(), ['ok']);
+  });
+
+  group('Cloudinary image upload validation', () {
+    Uint8List makeJpeg(int length) {
+      final b = Uint8List(length);
+      b[0] = 0xFF;
+      b[1] = 0xD8;
+      b[2] = 0xFF;
+      return b;
+    }
+
+    Uint8List makePng(int length) {
+      final b = Uint8List(length);
+      b.setRange(0, 8, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+      return b;
+    }
+
+    Uint8List makeWebp(int length) {
+      final b = Uint8List(length);
+      b.setRange(0, 4, [0x52, 0x49, 0x46, 0x46]); // RIFF
+      b.setRange(8, 12, [0x57, 0x45, 0x42, 0x50]); // WEBP
+      return b;
+    }
+
+    test('accepts exactly 6 MiB and rejects > 6 MiB', () {
+      final exact = makeJpeg(CloudinaryConfig.maxImageBytes);
+      final res = CloudinaryConfig.validateImageUpload(exact);
+      expect(res.mimeType, 'image/jpeg');
+
+      final tooBig = makeJpeg(CloudinaryConfig.maxImageBytes + 1);
+      expect(
+        () => CloudinaryConfig.validateImageUpload(tooBig),
+        throwsA(predicate((e) =>
+            e.toString().contains('Image must be 6 MB or smaller.'))),
+      );
+    });
+
+    test('accepts JPG, PNG, and WebP content', () {
+      expect(
+        CloudinaryConfig.validateImageUpload(makeJpeg(16),
+                mimeType: 'image/jpg')
+            .mimeType,
+        'image/jpeg',
+      );
+      expect(
+        CloudinaryConfig.validateImageUpload(makePng(16),
+                mimeType: 'image/png')
+            .filename,
+        'upload.png',
+      );
+      expect(
+        CloudinaryConfig.validateImageUpload(makeWebp(16),
+                mimeType: 'image/webp')
+            .filename,
+        'upload.webp',
+      );
+    });
+
+    test('rejects unsupported formats and mismatched MIME types', () {
+      final gif = Uint8List.fromList([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]);
+      expect(
+        () => CloudinaryConfig.validateImageUpload(gif),
+        throwsA(predicate((e) => e
+            .toString()
+            .contains('Only JPG, PNG and WebP images are supported.'))),
+      );
+      expect(
+        () => CloudinaryConfig.validateImageUpload(Uint8List(0)),
+        throwsA(predicate((e) => e
+            .toString()
+            .contains('Only JPG, PNG and WebP images are supported.'))),
+      );
+      expect(
+        () => CloudinaryConfig.validateImageUpload(makeJpeg(16),
+            mimeType: 'image/gif'),
+        throwsA(predicate((e) => e
+            .toString()
+            .contains('Only JPG, PNG and WebP images are supported.'))),
+      );
+      expect(
+        () => CloudinaryConfig.validateImageUpload(makeJpeg(16),
+            mimeType: 'image/png'),
+        throwsA(predicate((e) => e
+            .toString()
+            .contains('Only JPG, PNG and WebP images are supported.'))),
+      );
+    });
   });
 }

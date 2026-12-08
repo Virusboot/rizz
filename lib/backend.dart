@@ -425,7 +425,10 @@ class Backend {
   static Future<String> _uploadToCloudinary(
     Uint8List bytes, {
     required String folder,
+    String? mimeType,
   }) async {
+    final validated =
+        CloudinaryConfig.validateImageUpload(bytes, mimeType: mimeType);
     if (!CloudinaryConfig.isConfigured) {
       throw Exception(
         'Image upload is not configured yet. Add your free Cloudinary cloudName and unsigned uploadPreset in lib/cloudinary_config.dart.',
@@ -449,8 +452,8 @@ class Backend {
     addField('folder', 'hookin/$folder');
     body.add(utf8.encode(
       '--$boundary\r\n'
-      'Content-Disposition: form-data; name="file"; filename="upload.jpg"\r\n'
-      'Content-Type: image/jpeg\r\n\r\n',
+      'Content-Disposition: form-data; name="file"; filename="${validated.filename}"\r\n'
+      'Content-Type: ${validated.mimeType}\r\n\r\n',
     ));
     body.add(bytes);
     body.add(utf8.encode('\r\n--$boundary--\r\n'));
@@ -488,10 +491,11 @@ class Backend {
     );
     if (x == null) return null;
     final bytes = await x.readAsBytes();
-    if (bytes.length > 6 * 1024 * 1024) {
-      throw Exception('Photo must be smaller than 6 MB.');
-    }
-    return _uploadToCloudinary(bytes, folder: 'photos/$uid');
+    return _uploadToCloudinary(
+      bytes,
+      folder: 'photos/$uid',
+      mimeType: x.mimeType,
+    );
   }
 
   static Future<void> deletePhotoFile(String url) async {
@@ -513,11 +517,11 @@ class Backend {
     );
     if (x == null) return false;
     final bytes = await x.readAsBytes();
-    if (bytes.length > 6 * 1024 * 1024) {
-      throw Exception('Selfie must be smaller than 6 MB.');
-    }
-    final selfieUrl =
-        await _uploadToCloudinary(bytes, folder: 'verifications/$uid');
+    final selfieUrl = await _uploadToCloudinary(
+      bytes,
+      folder: 'verifications/$uid',
+      mimeType: x.mimeType,
+    );
     await userRef(uid).collection('private').doc('info').set({
       'verificationSelfieUrl': selfieUrl,
       'verificationSubmittedAt': FieldValue.serverTimestamp(),
@@ -968,11 +972,11 @@ class Backend {
     );
     if (x == null) return;
     final bytes = await x.readAsBytes();
-    if (bytes.length > 5 * 1024 * 1024) {
-      throw Exception('Image must be smaller than 5 MB.');
-    }
-    final mediaUrl =
-        await _uploadToCloudinary(bytes, folder: 'chat_media/$matchId/$uid');
+    final mediaUrl = await _uploadToCloudinary(
+      bytes,
+      folder: 'chat_media/$matchId/$uid',
+      mimeType: x.mimeType,
+    );
 
     final mRef = matches.doc(matchId);
     final batch = db.batch();
