@@ -22,7 +22,7 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyDSN3RMnB-B0SDnYdlrGbM3r0HZofaDqzw',
-    appId: '1:837305453018:android:6a877fe21bbfddfb1958e3',
+    appId: '1:837305453018:android:27a4c4ffa91bde6a1958e3',
     messagingSenderId: '837305453018',
     projectId: 'rizz-4d335',
     storageBucket: 'rizz-4d335.firebasestorage.app',

@@ -7,12 +7,33 @@
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:837305453018:android:6a877fe21bbfddfb1958e3",
+        "mobilesdk_app_id": "1:837305453018:android:27a4c4ffa91bde6a1958e3",
         "android_client_info": {
           "package_name": "com.kvstudio.hookin"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "837305453018-3lgplts58jupfd4vfsktovufarv0sohr.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.kvstudio.hookin",
+            "certificate_hash": "bfca08df20376f69bba20fa18f769ee7aa1a210e"
+          }
+        },
+        {
+          "client_id": "837305453018-j745u6onuhlovndaaes5qdq4rm0mhgkq.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.kvstudio.hookin",
+            "certificate_hash": "cbf6dbed4a27faad80ba432c3671beceafce2b12"
+          }
+        },
+        {
+          "client_id": "837305453018-aanq559k1e9dg9kog2jcnksqea448adb.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyDSN3RMnB-B0SDnYdlrGbM3r0HZofaDqzw"
@@ -20,7 +41,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "837305453018-aanq559k1e9dg9kog2jcnksqea448adb.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     },
@@ -31,7 +57,12 @@
           "package_name": "com.kvstudio.rizz"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "837305453018-aanq559k1e9dg9kog2jcnksqea448adb.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyDSN3RMnB-B0SDnYdlrGbM3r0HZofaDqzw"
@@ -39,7 +70,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "837305453018-aanq559k1e9dg9kog2jcnksqea448adb.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
