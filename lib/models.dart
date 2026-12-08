@@ -180,6 +180,7 @@ class AppUser {
   final String gender;
   final String interestedIn;
   final LookingFor intent;
+  final bool openToFriends;
   final RelationshipStatus relationshipStatus;
   final bool showRelationshipStatus;
   final String city;
@@ -215,6 +216,7 @@ class AppUser {
     required this.gender,
     required this.interestedIn,
     required this.intent,
+    this.openToFriends = false,
     this.relationshipStatus = RelationshipStatus.single,
     this.showRelationshipStatus = true,
     required this.city,
@@ -254,6 +256,7 @@ class AppUser {
       gender: (m['gender'] ?? 'man') as String,
       interestedIn: (m['interestedIn'] ?? 'everyone') as String,
       intent: intentFrom(m['intent'] as String?),
+      openToFriends: (m['openToFriends'] ?? false) as bool,
       relationshipStatus: statusFrom(m['relationshipStatus'] as String?),
       showRelationshipStatus: (m['showRelationshipStatus'] ?? true) as bool,
       city: (m['city'] ?? '') as String,
@@ -323,12 +326,32 @@ class AppUser {
       isPremium &&
       (premiumUntil == null || premiumUntil!.isAfter(DateTime.now()));
 
+  static bool matchesDiscoveryMode(AppUser u, DiscoveryMode mode) {
+    switch (mode) {
+      case DiscoveryMode.love:
+        return u.intent == LookingFor.dating || u.intent == LookingFor.both;
+      case DiscoveryMode.casual:
+        return u.intent == LookingFor.casual || u.intent == LookingFor.both;
+      case DiscoveryMode.friendship:
+        return u.openToFriends;
+      case DiscoveryMode.social:
+        return true;
+    }
+  }
+
+  static bool matchesSecondChancesFilter(AppUser u) {
+    final visible =
+        u.showRelationshipStatus || requiresRomanticDisclosure(u.relationshipStatus);
+    return visible && isSecondChancesStatus(u.relationshipStatus);
+  }
+
   AppUser copyWith({
     String? name,
     int? age,
     String? gender,
     String? interestedIn,
     LookingFor? intent,
+    bool? openToFriends,
     RelationshipStatus? relationshipStatus,
     bool? showRelationshipStatus,
     String? city,
@@ -362,6 +385,7 @@ class AppUser {
       gender: gender ?? this.gender,
       interestedIn: interestedIn ?? this.interestedIn,
       intent: intent ?? this.intent,
+      openToFriends: openToFriends ?? this.openToFriends,
       relationshipStatus: relationshipStatus ?? this.relationshipStatus,
       showRelationshipStatus:
           showRelationshipStatus ?? this.showRelationshipStatus,
@@ -378,6 +402,8 @@ class AppUser {
       verifyPending: verifyPending ?? this.verifyPending,
       emailVerified: emailVerified ?? this.emailVerified,
       paused: paused ?? this.paused,
+      suspended: suspended,
+      suspendReason: suspendReason,
       notify: notify ?? this.notify,
       onboarded: onboarded ?? this.onboarded,
       ageMin: ageMin ?? this.ageMin,
@@ -600,6 +626,20 @@ class HookinEvent {
         cancelled: cancelled ?? this.cancelled,
         imageUrl: imageUrl,
       );
+
+  static List<HookinEvent> filterPublicEvents(
+    Iterable<HookinEvent> events, {
+    Set<String> blockedUserIds = const <String>{},
+    DateTime? now,
+  }) {
+    final cutoff = (now ?? DateTime.now()).subtract(const Duration(hours: 2));
+    return events
+        .where((e) =>
+            !e.cancelled &&
+            !blockedUserIds.contains(e.hostId) &&
+            !e.dateTime.isBefore(cutoff))
+        .toList();
+  }
 }
 
 /// Computes a deterministic compatibility percentage (65–98%) based on

@@ -269,9 +269,9 @@ class _ProfileScreenState extends State<ProfileScreen>
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: active ? kBrandSoft : kBrand,
+        color: kBrandSoft,
         borderRadius: BorderRadius.circular(18),
-        border: active ? Border.all(color: kBrand.withOpacity(0.25)) : null,
+        border: Border.all(color: kBrand.withOpacity(0.25)),
       ),
       child: Row(
         children: [
@@ -279,7 +279,7 @@ class _ProfileScreenState extends State<ProfileScreen>
             width: 44,
             height: 44,
             decoration: BoxDecoration(
-              color: active ? kBrand : Colors.white.withOpacity(0.15),
+              color: kBrand,
               borderRadius: BorderRadius.circular(12),
             ),
             child: const Icon(Icons.workspace_premium_rounded,
@@ -291,9 +291,9 @@ class _ProfileScreenState extends State<ProfileScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  active ? 'HookIn Premium Active' : 'HookIn Premium · ₹1',
-                  style: TextStyle(
-                    color: active ? kInk : Colors.white,
+                  active ? 'HookIn Premium Active' : 'HookIn Free Access',
+                  style: const TextStyle(
+                    color: kInk,
                     fontWeight: FontWeight.w700,
                     fontSize: 15,
                   ),
@@ -302,150 +302,18 @@ class _ProfileScreenState extends State<ProfileScreen>
                 Text(
                   active
                       ? 'Unlimited likes, priority discovery and Sparks active'
-                      : '30-day launch pass. Unlimited likes and Sparks',
-                  style: TextStyle(
-                    color: active ? kMuted : Colors.white.withOpacity(0.85),
+                      : 'Core discovery, matching, Sparks, and calling are free.',
+                  style: const TextStyle(
+                    color: kMuted,
                     fontSize: 12,
                   ),
                 ),
               ],
             ),
           ),
-          if (!active) ...[
-            const SizedBox(width: 8),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: kBrand,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                shape: const StadiumBorder(),
-              ),
-              onPressed: _openPremiumSheet,
-              child: const Text('₹1',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
-            ),
-          ],
         ],
       ),
     );
-  }
-
-  Future<void> _openPremiumSheet() async {
-    final subscribe = await showModalBottomSheet<bool>(
-      context: context,
-      backgroundColor: Colors.white,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 18),
-                  decoration: BoxDecoration(
-                    color: kLine,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: kBrandSoft,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: const Icon(Icons.workspace_premium_rounded,
-                        color: kBrand, size: 28),
-                  ),
-                  const SizedBox(width: 12),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'HookIn Premium',
-                          style: TextStyle(
-                              fontSize: 21,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.4),
-                        ),
-                        Text(
-                          'Launch Offer · ₹1 for 30 days',
-                          style: TextStyle(
-                              color: kBrand,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
-              for (final perk in const [
-                'Unlimited daily Likes & Comments',
-                'See everyone who liked you immediately',
-                'Priority placement in Discover & Standouts',
-                '5 Free Sparks & Boosts included',
-              ])
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.check_circle_rounded,
-                          color: kBrand, size: 18),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(perk,
-                            style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                color: kInk)),
-                      ),
-                    ],
-                  ),
-                ),
-              const SizedBox(height: 16),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: kBrand,
-                  minimumSize: const Size.fromHeight(52),
-                  shape: const StadiumBorder(),
-                ),
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Unlock HookIn Premium — ₹1',
-                    style:
-                        TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-              ),
-              const SizedBox(height: 6),
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Not now', style: TextStyle(color: kMuted)),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (subscribe == true) {
-      await _run(() async {
-        await Backend.activateLaunchPremium();
-        await _reloadPool();
-      }, done: 'HookIn Premium (₹1 Launch Pass) activated');
-    }
   }
 
   // --------------------------------------------------------------- safety
@@ -545,9 +413,9 @@ class _ProfileScreenState extends State<ProfileScreen>
         final fresh = await Backend.getMe();
         if (!mounted) return;
         setState(() {
-          me = fresh ?? me.copyWith(verified: true, verifyPending: false);
+          me = fresh ?? me.copyWith(verified: false, verifyPending: true);
         });
-        toast(context, 'Profile verified');
+        toast(context, 'Selfie submitted for review');
       }
     });
   }
@@ -1278,6 +1146,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   late final TextEditingController height =
       TextEditingController(text: widget.me.height);
   late LookingFor intent = widget.me.intent;
+  late bool openToFriends = widget.me.openToFriends;
   late RelationshipStatus relationshipStatus = widget.me.relationshipStatus;
   late bool showRelationshipStatus = widget.me.showRelationshipStatus;
   late List<String> photos = [...widget.me.photos];
@@ -1318,6 +1187,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         name: name.text.trim(),
         city: city.text.trim(),
         intent: intent,
+        openToFriends: openToFriends,
         relationshipStatus: relationshipStatus,
         showRelationshipStatus: requiresRomanticDisclosure(relationshipStatus)
             ? true
@@ -1457,6 +1327,17 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 ? 'Required for honest romantic discovery'
                 : 'Visible in your profile vitals bar',
             style: const TextStyle(fontSize: 12, color: kMuted),
+          ),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: openToFriends,
+          onChanged: (v) => setState(() => openToFriends = v),
+          title: const Text('Open to Friendship',
+              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+          subtitle: const Text(
+            'Appear in Friendship discovery for platonic connections',
+            style: TextStyle(fontSize: 12, color: kMuted),
           ),
         ),
         const SizedBox(height: 12),

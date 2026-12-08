@@ -237,14 +237,7 @@ class Backend {
     final user = auth.currentUser;
     if (user == null) return false;
     await user.reload();
-    final fresh = auth.currentUser;
-    final ok = fresh?.emailVerified ?? false;
-    if (ok) {
-      try {
-        await userRef(uid).update({'emailVerified': true});
-      } catch (_) {}
-    }
-    return ok;
+    return auth.currentUser?.emailVerified ?? false;
   }
 
   /// Returns true if the email is verified, otherwise re-sends the link.
@@ -254,9 +247,6 @@ class Backend {
     await user.reload();
     final fresh = auth.currentUser;
     if (fresh != null && fresh.emailVerified) {
-      try {
-        await userRef(uid).update({'emailVerified': true});
-      } catch (_) {}
       return true;
     }
     await fresh?.sendEmailVerification();
@@ -279,6 +269,7 @@ class Backend {
     required LookingFor intent,
     RelationshipStatus relationshipStatus = RelationshipStatus.single,
     bool showRelationshipStatus = true,
+    bool openToFriends = false,
     required String city,
     required List<Prompt> prompts,
     required List<String> photos,
@@ -294,6 +285,9 @@ class Backend {
         requiresRomanticDisclosure(relationshipStatus)
             ? true
             : showRelationshipStatus;
+    final publicStatus = effectiveShowStatus
+        ? relationshipStatus.name
+        : RelationshipStatus.privateStatus.name;
     final batch = db.batch();
     batch.set(userRef(uid), {
       'name': name.trim(),
@@ -301,7 +295,8 @@ class Backend {
       'gender': gender,
       'interestedIn': interestedIn,
       'intent': intent.name,
-      'relationshipStatus': relationshipStatus.name,
+      'openToFriends': openToFriends,
+      'relationshipStatus': publicStatus,
       'showRelationshipStatus': effectiveShowStatus,
       'city': city.trim(),
       'prompts': prompts.map((p) => p.toMap()).toList(),
@@ -319,9 +314,11 @@ class Backend {
       'boostUntil': null,
       'lastBoostAt': null,
     });
-    // Date of birth is private. Others only see the age.
-    batch.set(userRef(uid).collection('private').doc('info'),
-        {'dob': Timestamp.fromDate(dob)});
+    // Date of birth & unmasked relationship status are private.
+    batch.set(userRef(uid).collection('private').doc('info'), {
+      'dob': Timestamp.fromDate(dob),
+      'relationshipStatus': relationshipStatus.name,
+    });
     await batch.commit();
   }
 
@@ -331,13 +328,14 @@ class Backend {
     required LookingFor intent,
     required List<Prompt> prompts,
     required List<String> photos,
+    bool? openToFriends,
     RelationshipStatus? relationshipStatus,
     bool? showRelationshipStatus,
     String? occupation,
     String? education,
     String? height,
     List<String>? interests,
-  }) {
+  }) async {
     final data = <String, dynamic>{
       'name': name.trim(),
       'city': city.trim(),
@@ -345,30 +343,32 @@ class Backend {
       'prompts': prompts.map((p) => p.toMap()).toList(),
       'photos': photos,
     };
+    if (openToFriends != null) {
+      data['openToFriends'] = openToFriends;
+    }
     if (relationshipStatus != null) {
-      data['relationshipStatus'] = relationshipStatus.name;
-      if (requiresRomanticDisclosure(relationshipStatus)) {
-        data['showRelationshipStatus'] = true;
-      } else if (showRelationshipStatus != null) {
-        data['showRelationshipStatus'] = showRelationshipStatus;
-      }
+      final effectiveShow = requiresRomanticDisclosure(relationshipStatus)
+          ? true
+          : (showRelationshipStatus ?? true);
+      data['showRelationshipStatus'] = effectiveShow;
+      data['relationshipStatus'] = effectiveShow
+          ? relationshipStatus.name
+          : RelationshipStatus.privateStatus.name;
+      await userRef(uid).collection('private').doc('info').set(
+        {'relationshipStatus': relationshipStatus.name},
+        SetOptions(merge: true),
+      );
     } else if (showRelationshipStatus != null) {
       data['showRelationshipStatus'] = showRelationshipStatus;
+      if (!showRelationshipStatus) {
+        data['relationshipStatus'] = RelationshipStatus.privateStatus.name;
+      }
     }
     if (occupation != null) data['occupation'] = occupation.trim();
     if (education != null) data['education'] = education.trim();
     if (height != null) data['height'] = height.trim();
     if (interests != null) data['interests'] = interests;
-    return userRef(uid).update(data);
-  }
-
-  /// Activates the ₹1 Launch Premium Pass (30 days).
-  static Future<void> activateLaunchPremium() {
-    return userRef(uid).update({
-      'isPremium': true,
-      'premiumUntil':
-          Timestamp.fromDate(DateTime.now().add(const Duration(days: 30))),
-    });
+    await userRef(uid).update(data);
   }
 
   static Future<void> setIntent(LookingFor i) =>
@@ -548,9 +548,20 @@ class Backend {
   static bool _sameCity(AppUser a, AppUser b) =>
       a.city.trim().toLowerCase() == b.city.trim().toLowerCase();
 
-  static bool _eligible(AppUser me, AppUser u) {
+  static bool _eligible(
+    AppUser me,
+    AppUser u, {
+    DiscoveryMode mode = DiscoveryMode.social,
+  }) {
     if (u.suspended) return false;
     if (u.photos.isEmpty) return false;
+    if (mode == DiscoveryMode.friendship) {
+      if (!u.openToFriends) return false;
+      if (u.age < me.ageMin || u.age > me.ageMax) return false;
+      if (me.age < u.ageMin || me.age > u.ageMax) return false;
+      if ((me.sameCity || u.sameCity) && !_sameCity(me, u)) return false;
+      return true;
+    }
     if (!wants(me.interestedIn, u.gender)) return false;
     if (!wants(u.interestedIn, me.gender)) return false;
     if (u.age < me.ageMin || u.age > me.ageMax) return false;
@@ -576,7 +587,10 @@ class Backend {
   }
 
   /// People who match my preferences and I have not liked, passed or blocked.
-  static Future<List<AppUser>> candidates(AppUser me) async {
+  static Future<List<AppUser>> candidates(
+    AppUser me, {
+    DiscoveryMode mode = DiscoveryMode.social,
+  }) async {
     final sets = await Future.wait<Set<String>>(
         [_blockedIds(), _likedIds(), _passedIds()]);
     final exclude = <String>{me.uid, ...sets[0], ...sets[1], ...sets[2]};
@@ -584,13 +598,17 @@ class Backend {
     Query<Json> q = users
         .where('onboarded', isEqualTo: true)
         .where('paused', isEqualTo: false);
-    if (me.interestedIn == 'men') {
-      q = q.where('gender', isEqualTo: 'man');
-    } else if (me.interestedIn == 'women') {
-      q = q.where('gender', isEqualTo: 'woman');
+    if (mode == DiscoveryMode.friendship) {
+      q = q.where('openToFriends', isEqualTo: true);
+    } else {
+      if (me.interestedIn == 'men') {
+        q = q.where('gender', isEqualTo: 'man');
+      } else if (me.interestedIn == 'women') {
+        q = q.where('gender', isEqualTo: 'woman');
+      }
+      // Newest first, in pages. Keep paging until there are enough people.
+      q = q.orderBy('createdAt', descending: true);
     }
-    // Newest first, in pages. Keep paging until there are enough people.
-    q = q.orderBy('createdAt', descending: true);
 
     final rnd = Random();
     final scored = <MapEntry<AppUser, double>>[];
@@ -603,7 +621,7 @@ class Backend {
         for (final d in snap.docs) {
           if (exclude.contains(d.id)) continue;
           final u = AppUser.fromDoc(d);
-          if (!_eligible(me, u)) continue;
+          if (!_eligible(me, u, mode: mode)) continue;
           scored.add(MapEntry(u, _score(me, u) + rnd.nextDouble() * 2));
         }
         if (snap.docs.length < 50 || scored.length >= 40) break;
@@ -619,8 +637,7 @@ class Backend {
     if (!kDebugMode) return result;
     final demoCandidates = kDemoProfiles.where((u) {
       if (exclude.contains(u.uid)) return false;
-      if (!wants(me.interestedIn, u.gender)) return false;
-      if (u.age < me.ageMin || u.age > me.ageMax) return false;
+      if (!_eligible(me, u, mode: mode)) return false;
       return true;
     }).toList();
     return [...result, ...demoCandidates];
@@ -919,7 +936,7 @@ class Backend {
     });
     await batch.commit();
 
-    if (otherId != null && otherId.startsWith('demo_')) {
+    if (kDebugMode && otherId != null && otherId.startsWith('demo_')) {
       _scheduleDemoReply(matchId, otherId, t);
     }
   }
@@ -1024,7 +1041,10 @@ class Backend {
   static final List<HookinEvent> _localCreatedEvents = <HookinEvent>[];
 
   static Future<List<HookinEvent>> events() async {
-    final out = <HookinEvent>[...(kDebugMode ? _localCreatedEvents : const <HookinEvent>[])];
+    final blocked = await _blockedIds();
+    final raw = <HookinEvent>[
+      ...(kDebugMode ? _localCreatedEvents : const <HookinEvent>[])
+    ];
     final cutoff = Timestamp.fromDate(
         DateTime.now().subtract(const Duration(hours: 2)));
     final snap = await eventsCol
@@ -1033,17 +1053,18 @@ class Backend {
         .limit(40)
         .get();
     for (final d in snap.docs) {
-      out.add(HookinEvent.fromDoc(d));
+      raw.add(HookinEvent.fromDoc(d));
     }
 
     if (kDebugMode) {
       for (final e in kDemoEvents) {
-        if (out.any((x) => x.id == e.id)) continue;
+        if (raw.any((x) => x.id == e.id)) continue;
         final joined = _localDemoRsvps.contains(e.id);
         final list = joined ? <String>[...e.attendees, uid] : e.attendees;
-        out.add(e.copyWith(attendees: list));
+        raw.add(e.copyWith(attendees: list));
       }
     }
+    final out = HookinEvent.filterPublicEvents(raw, blockedUserIds: blocked);
     out.sort((a, b) => a.dateTime.compareTo(b.dateTime));
     return out;
   }
@@ -1135,6 +1156,41 @@ class Backend {
       return;
     }
     await eventsCol.doc(eventId).update({'cancelled': true});
+  }
+
+  static Future<void> updateEvent({
+    required String eventId,
+    required String title,
+    required String category,
+    required String city,
+    required String description,
+    required DateTime dateTime,
+  }) async {
+    final doc = await eventsCol.doc(eventId).get();
+    if (!doc.exists) throw Exception('Event not found.');
+    if (doc.data()?['hostId'] != uid) {
+      throw Exception('Only the host can edit this event.');
+    }
+    await eventsCol.doc(eventId).update({
+      'title': title.trim(),
+      'category': category,
+      'city': city.trim(),
+      'description': description.trim(),
+      'dateTime': Timestamp.fromDate(dateTime),
+    });
+  }
+
+  static Future<void> deleteEvent(String eventId) async {
+    if (eventId.startsWith('local_')) {
+      _localCreatedEvents.removeWhere((x) => x.id == eventId);
+      return;
+    }
+    final doc = await eventsCol.doc(eventId).get();
+    if (!doc.exists) return;
+    if (doc.data()?['hostId'] != uid) {
+      throw Exception('Only the host can delete this event.');
+    }
+    await eventsCol.doc(eventId).delete();
   }
 
   static Future<void> reportEvent(String eventId, String reason,
@@ -1243,7 +1299,9 @@ class Backend {
 
   // --------------------------------------------------------------- account
 
-  /// Permanently deletes the account and all of its data.
+  /// Permanently deletes the account and its Firebase/Firestore data.
+  /// Note: Cloudinary unsigned uploads do not support client-side deletion
+  /// without an API secret, so previously uploaded CDN URLs are not deleted.
   static Future<void> deleteAccount([String? password]) async {
     final user = auth.currentUser;
     if (user == null) return;
@@ -1260,23 +1318,29 @@ class Backend {
           EmailAuthProvider.credential(email: email, password: password));
     } else if (hasGoogle) {
       await user.reauthenticateWithCredential(await _googleCredential());
+    } else {
+      final lastSignIn = user.metadata.lastSignInTime;
+      final stale = lastSignIn == null ||
+          DateTime.now().difference(lastSignIn).inMinutes >= 5;
+      if (stale) {
+        throw Exception(
+          'Please sign out and sign in again before deleting your account.',
+        );
+      }
     }
 
     deleting.value = true;
+    final partialFailures = <String>[];
     try {
       final id = user.uid;
 
       final ms = await matches.where('users', arrayContains: id).get();
       for (final m in ms.docs) {
         try {
-          final chatFiles = await storage.ref('chat_media/${m.id}/$id').listAll();
-          for (final f in chatFiles.items) {
-            try {
-              await f.delete();
-            } catch (_) {}
-          }
-        } catch (_) {}
-        await removeMatch(m.id);
+          await removeMatch(m.id);
+        } catch (_) {
+          partialFailures.add('match:${m.id}');
+        }
       }
 
       // Clean up call documents & candidate subcollections where this user participated.
@@ -1292,20 +1356,48 @@ class Backend {
               await _deleteRefs(candSnap.docs.map((d) => d.reference).toList(),
                   chunk: 10);
             }
-          } catch (_) {}
+          } catch (_) {
+            partialFailures.add('call_candidates:${c.id}');
+          }
         }
         try {
           await c.reference.delete();
-        } catch (_) {}
+        } catch (_) {
+          partialFailures.add('call:${c.id}');
+        }
       }
 
-      // Clean up events hosted by this user.
+      // Delete events hosted by this user, and remove this user from other events' attendees.
       final hostedEvents =
           await eventsCol.where('hostId', isEqualTo: id).get();
+      final hostedIds = hostedEvents.docs.map((d) => d.id).toSet();
       if (hostedEvents.docs.isNotEmpty) {
-        await _deleteRefs(
-            hostedEvents.docs.map((d) => d.reference).toList(),
-            chunk: 10);
+        try {
+          await _deleteRefs(
+              hostedEvents.docs.map((d) => d.reference).toList(),
+              chunk: 10);
+        } catch (_) {
+          partialFailures.add('hosted_events');
+        }
+      }
+
+      final rsvpedEvents =
+          await eventsCol.where('attendees', arrayContains: id).get();
+      for (final ev in rsvpedEvents.docs) {
+        if (hostedIds.contains(ev.id)) continue;
+        try {
+          await db.runTransaction<void>((tx) async {
+            final snap = await tx.get(ev.reference);
+            if (!snap.exists) return;
+            final attendees = List<String>.from(
+                (snap.data()?['attendees'] ?? <dynamic>[]) as List);
+            if (attendees.remove(id)) {
+              tx.update(ev.reference, {'attendees': attendees});
+            }
+          });
+        } catch (_) {
+          partialFailures.add('event_rsvp:${ev.id}');
+        }
       }
 
       final sent = await likes.where('from', isEqualTo: id).get();
@@ -1324,19 +1416,6 @@ class Backend {
         ...myBlocks.docs.map((d) => d.reference),
       ]);
 
-      // Every uploaded photo, including ones removed from the profile earlier.
-      try {
-        final list = await storage.ref('photos/$id').listAll();
-        for (final r in list.items) {
-          try {
-            await r.delete();
-          } catch (_) {}
-        }
-      } catch (_) {}
-      try {
-        await storage.ref('verifications/$id/selfie.jpg').delete();
-      } catch (_) {}
-
       await _deleteRefs([
         userRef(id).collection('private').doc('info'),
         userRef(id),
@@ -1346,6 +1425,10 @@ class Backend {
         await _ensureGoogleSignIn();
         await GoogleSignIn.instance.signOut();
       } catch (_) {}
+      if (partialFailures.isNotEmpty) {
+        debugPrint(
+            'Account deleted with partial cleanup warnings: ${partialFailures.join(', ')}');
+      }
     } finally {
       deleting.value = false;
     }
@@ -1364,12 +1447,15 @@ class PoolController extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  Future<void> load(AppUser me) async {
+  Future<void> load(
+    AppUser me, {
+    DiscoveryMode mode = DiscoveryMode.social,
+  }) async {
     loading = true;
     error = null;
     _notify();
     try {
-      pool = await Backend.candidates(me);
+      pool = await Backend.candidates(me, mode: mode);
     } catch (e) {
       error = Backend.friendlyError(e);
     }

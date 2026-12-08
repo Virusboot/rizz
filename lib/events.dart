@@ -68,12 +68,15 @@ class _EventsScreenState extends State<EventsScreen> {
     }
   }
 
-  Future<void> _openCreateEvent() async {
-    final titleCtrl = TextEditingController();
-    final cityCtrl = TextEditingController(text: widget.me.city);
-    final descCtrl = TextEditingController();
-    var category = 'Coffee & Food';
-    var date = DateTime.now().add(const Duration(days: 3, hours: 5));
+  Future<void> _openCreateEvent([HookinEvent? existing]) async {
+    final titleCtrl = TextEditingController(text: existing?.title ?? '');
+    final cityCtrl =
+        TextEditingController(text: existing?.city ?? widget.me.city);
+    final descCtrl = TextEditingController(text: existing?.description ?? '');
+    var category = existing?.category ?? 'Coffee & Food';
+    if (!_categories.contains(category)) category = 'Coffee & Food';
+    var date = existing?.dateTime ??
+        DateTime.now().add(const Duration(days: 3, hours: 5));
 
     final created = await showModalBottomSheet<bool>(
       context: context,
@@ -103,7 +106,8 @@ class _EventsScreenState extends State<EventsScreen> {
                       ),
                     ),
                   ),
-                  Text('Host a meetup', style: displayStyle(size: 24)),
+                  Text(existing == null ? 'Host a meetup' : 'Edit meetup',
+                      style: displayStyle(size: 24)),
                   const SizedBox(height: 4),
                   const Text(
                     'Create a public social event for adults in your city',
@@ -195,7 +199,7 @@ class _EventsScreenState extends State<EventsScreen> {
                       }
                       Navigator.pop(ctx, true);
                     },
-                    child: const Text('Publish Event'),
+                    child: Text(existing == null ? 'Publish Event' : 'Save Changes'),
                   ),
                 ],
               ),
@@ -207,18 +211,32 @@ class _EventsScreenState extends State<EventsScreen> {
 
     try {
       if (created == true) {
-        await Backend.createEvent(
-          host: widget.me,
-          title: titleCtrl.text,
-          category: category,
-          city: cityCtrl.text,
-          description: descCtrl.text.trim().isEmpty
-              ? 'Open meetup for adults in ${cityCtrl.text.trim()}'
-              : descCtrl.text,
-          dateTime: date,
-        );
+        final desc = descCtrl.text.trim().isEmpty
+            ? 'Open meetup for adults in ${cityCtrl.text.trim()}'
+            : descCtrl.text;
+        if (existing == null) {
+          await Backend.createEvent(
+            host: widget.me,
+            title: titleCtrl.text,
+            category: category,
+            city: cityCtrl.text,
+            description: desc,
+            dateTime: date,
+          );
+        } else {
+          await Backend.updateEvent(
+            eventId: existing.id,
+            title: titleCtrl.text,
+            category: category,
+            city: cityCtrl.text,
+            description: desc,
+            dateTime: date,
+          );
+        }
         await _load();
-        if (mounted) toast(context, 'Event published');
+        if (mounted) {
+          toast(context, existing == null ? 'Event published' : 'Event updated');
+        }
       }
     } catch (err) {
       if (mounted) toast(context, Backend.friendlyError(err));
@@ -226,6 +244,24 @@ class _EventsScreenState extends State<EventsScreen> {
       titleCtrl.dispose();
       cityCtrl.dispose();
       descCtrl.dispose();
+    }
+  }
+
+  Future<void> _deleteEvent(HookinEvent e) async {
+    final ok = await confirmDialog(
+      context,
+      title: 'Delete event?',
+      body: 'This permanently removes the event for everyone.',
+      confirmText: 'Delete event',
+      danger: true,
+    );
+    if (!ok) return;
+    try {
+      await Backend.deleteEvent(e.id);
+      await _load();
+      if (mounted) toast(context, 'Event deleted');
+    } catch (err) {
+      if (mounted) toast(context, Backend.friendlyError(err));
     }
   }
 
@@ -356,13 +392,21 @@ class _EventsScreenState extends State<EventsScreen> {
                       icon: const Icon(Icons.more_horiz,
                           size: 18, color: kMuted),
                       onSelected: (v) {
+                        if (v == 'edit') _openCreateEvent(e);
+                        if (v == 'delete') _deleteEvent(e);
                         if (v == 'cancel') _cancelEvent(e);
                         if (v == 'report') _reportEvent(e);
                       },
                       itemBuilder: (_) => [
                         if (e.hostId == myId && !e.cancelled)
                           const PopupMenuItem(
+                              value: 'edit', child: Text('Edit event')),
+                        if (e.hostId == myId && !e.cancelled)
+                          const PopupMenuItem(
                               value: 'cancel', child: Text('Cancel event')),
+                        if (e.hostId == myId)
+                          const PopupMenuItem(
+                              value: 'delete', child: Text('Delete event')),
                         const PopupMenuItem(
                             value: 'report', child: Text('Report event')),
                       ],

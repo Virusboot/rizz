@@ -269,5 +269,131 @@ void main() {
           FirebaseAuthException(code: 'requires-recent-login')),
       'Please sign in again and retry.',
     );
+    expect(
+      Backend.friendlyError(
+          FirebaseAuthException(code: 'credential-already-in-use')),
+      'This Google account is already linked to another Hookin account.',
+    );
+  });
+
+  test('Friendship mode separates openToFriends from romantic pool', () {
+    const datingOnly = AppUser(
+      uid: 'u1',
+      name: 'Asha',
+      age: 26,
+      gender: 'woman',
+      interestedIn: 'men',
+      intent: LookingFor.dating,
+      openToFriends: false,
+      city: 'Noida',
+      prompts: <Prompt>[],
+      photos: <String>['https://example.com/1.jpg'],
+      verified: false,
+      verifyPending: false,
+      paused: false,
+      notify: true,
+      onboarded: true,
+      ageMin: 22,
+      ageMax: 35,
+      sameCity: false,
+    );
+    final friendUser = datingOnly.copyWith(openToFriends: true);
+
+    expect(
+        AppUser.matchesDiscoveryMode(datingOnly, DiscoveryMode.friendship), isFalse);
+    expect(
+        AppUser.matchesDiscoveryMode(friendUser, DiscoveryMode.friendship), isTrue);
+    expect(AppUser.matchesDiscoveryMode(datingOnly, DiscoveryMode.love), isTrue);
+    expect(AppUser.matchesDiscoveryMode(datingOnly, DiscoveryMode.casual), isFalse);
+  });
+
+  test('Relationship privacy hides undisclosed status and preserves Second Chances',
+      () {
+    const hiddenDivorced = AppUser(
+      uid: 'u2',
+      name: 'Rohan',
+      age: 22,
+      gender: 'man',
+      interestedIn: 'women',
+      intent: LookingFor.dating,
+      relationshipStatus: RelationshipStatus.divorced,
+      showRelationshipStatus: false,
+      city: 'Delhi',
+      prompts: <Prompt>[],
+      photos: <String>['https://example.com/2.jpg'],
+      verified: false,
+      verifyPending: false,
+      paused: false,
+      notify: true,
+      onboarded: true,
+      ageMin: 18,
+      ageMax: 55,
+      sameCity: false,
+    );
+    final disclosedDivorced =
+        hiddenDivorced.copyWith(showRelationshipStatus: true);
+    final disclosedWidowed55 = disclosedDivorced.copyWith(
+      age: 55,
+      relationshipStatus: RelationshipStatus.widowed,
+    );
+
+    expect(AppUser.matchesSecondChancesFilter(hiddenDivorced), isFalse);
+    expect(AppUser.matchesSecondChancesFilter(disclosedDivorced), isTrue);
+    expect(AppUser.matchesSecondChancesFilter(disclosedWidowed55), isTrue);
+  });
+
+  test('Event filtering excludes cancelled, expired, and blocked-host events',
+      () {
+    final now = DateTime(2026, 12, 8, 12, 0);
+    final events = [
+      HookinEvent(
+        id: 'ok',
+        title: 'Coffee',
+        category: 'Social',
+        city: 'Noida',
+        dateTime: now.add(const Duration(days: 1)),
+        hostId: 'host_ok',
+        hostName: 'Host',
+        description: 'Meetup',
+      ),
+      HookinEvent(
+        id: 'cancelled',
+        title: 'Cancelled',
+        category: 'Social',
+        city: 'Noida',
+        dateTime: now.add(const Duration(days: 1)),
+        hostId: 'host_ok',
+        hostName: 'Host',
+        description: 'Meetup',
+        cancelled: true,
+      ),
+      HookinEvent(
+        id: 'blocked',
+        title: 'Blocked',
+        category: 'Social',
+        city: 'Noida',
+        dateTime: now.add(const Duration(days: 1)),
+        hostId: 'host_bad',
+        hostName: 'Blocked',
+        description: 'Meetup',
+      ),
+      HookinEvent(
+        id: 'expired',
+        title: 'Expired',
+        category: 'Social',
+        city: 'Noida',
+        dateTime: now.subtract(const Duration(hours: 3)),
+        hostId: 'host_ok',
+        hostName: 'Host',
+        description: 'Meetup',
+      ),
+    ];
+
+    final filtered = HookinEvent.filterPublicEvents(
+      events,
+      blockedUserIds: const {'host_bad'},
+      now: now,
+    );
+    expect(filtered.map((e) => e.id).toList(), ['ok']);
   });
 }
