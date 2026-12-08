@@ -40,7 +40,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       case 0:
         if (name.text.trim().length < 2) return 'Enter your first name.';
         if (dob == null) return 'Select your date of birth.';
-        if (ageFrom(dob!) < 18) return 'You must be 18 or older.';
+        if (!isEligibleAge(ageFrom(dob!))) {
+          return 'Hookin is available for adults aged 18 to 55.';
+        }
         if (gender == null) return 'Select your gender.';
         if (interested == null) return 'Select who you want to meet.';
         return null;
@@ -103,8 +105,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final d = await showDatePicker(
       context: context,
       initialDate: dob ?? DateTime(now.year - 25, 1, 1),
-      firstDate: DateTime(1940),
-      lastDate: DateTime(now.year - 18, now.month, now.day),
+      firstDate: DateTime(now.year - kMaxAge, now.month, now.day),
+      lastDate: DateTime(now.year - kMinAge, now.month, now.day),
       helpText: 'Your date of birth',
     );
     if (d != null) setState(() => dob = d);

@@ -20,7 +20,7 @@ service cloud.firestore {
         && d.photos is list && d.photos.size() >= 1 && d.photos.size() <= 6
         && d.prompts is list && d.prompts.size() <= 3
         && d.ageMin is int && d.ageMax is int
-        && d.ageMin >= 18 && d.ageMax <= 99;
+        && d.ageMin >= 18 && d.ageMax <= 55;
     }
 
     function otherUser(users) {
@@ -39,11 +39,13 @@ service cloud.firestore {
         && request.resource.data.verified == false
         && request.resource.data.age is int
         && request.resource.data.age >= 18
+        && request.resource.data.age <= 55
         && validProfile(request.resource.data);
 
       allow update: if isOwner(uid)
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.age >= 18
+        && request.resource.data.age <= 55
         && request.resource.data.age >= resource.data.age
         && validProfile(request.resource.data);
 
@@ -143,11 +145,22 @@ service cloud.firestore {
     match /events/{eventId} {
       allow read: if signedIn();
       allow create: if signedIn()
-        && request.resource.data.hostId == request.auth.uid;
+        && request.resource.data.hostId == request.auth.uid
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 4
+        && request.resource.data.title.size() <= 80;
       allow update: if signedIn()
         && (resource.data.hostId == request.auth.uid
-            || request.resource.data.diff(resource.data).affectedKeys()
-                .hasOnly(['attendees']));
+            || (resource.data.get('cancelled', false) == false
+                && request.resource.data.diff(resource.data).affectedKeys()
+                    .hasOnly(['attendees'])
+                && request.resource.data.attendees.size() <= resource.data.maxAttendees
+                && request.resource.data.attendees.toSet()
+                    .difference(resource.data.attendees.toSet())
+                    .hasOnly([request.auth.uid])
+                && resource.data.attendees.toSet()
+                    .difference(request.resource.data.attendees.toSet())
+                    .hasOnly([request.auth.uid])));
     }
   }
 }

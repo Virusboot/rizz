@@ -120,6 +120,11 @@ bool wants(String interestedIn, String gender) {
   return false;
 }
 
+const kMinAge = 18;
+const kMaxAge = 55;
+
+bool isEligibleAge(int age) => age >= kMinAge && age <= kMaxAge;
+
 int ageFrom(DateTime dob) {
   final n = DateTime.now();
   var a = n.year - dob.year;
@@ -469,6 +474,7 @@ class HookinEvent {
   final String description;
   final List<String> attendees;
   final int maxAttendees;
+  final bool cancelled;
   final String? imageUrl;
 
   const HookinEvent({
@@ -482,6 +488,7 @@ class HookinEvent {
     required this.description,
     this.attendees = const <String>[],
     this.maxAttendees = 24,
+    this.cancelled = false,
     this.imageUrl,
   });
 
@@ -498,11 +505,13 @@ class HookinEvent {
       description: (m['description'] ?? '') as String,
       attendees: List<String>.from((m['attendees'] ?? <dynamic>[]) as List),
       maxAttendees: (m['maxAttendees'] ?? 24) as int,
+      cancelled: (m['cancelled'] ?? false) as bool,
       imageUrl: m['imageUrl'] as String?,
     );
   }
 
-  HookinEvent copyWith({List<String>? attendees}) => HookinEvent(
+  HookinEvent copyWith({List<String>? attendees, bool? cancelled}) =>
+      HookinEvent(
         id: id,
         title: title,
         category: category,
@@ -513,6 +522,7 @@ class HookinEvent {
         description: description,
         attendees: attendees ?? this.attendees,
         maxAttendees: maxAttendees,
+        cancelled: cancelled ?? this.cancelled,
         imageUrl: imageUrl,
       );
 }

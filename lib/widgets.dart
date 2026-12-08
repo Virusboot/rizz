@@ -972,6 +972,7 @@ class ProfileDetailScreen extends StatelessWidget {
 
 const reportReasons = <String>[
   'Fake profile or spam',
+  'Misleading relationship status',
   'Inappropriate photos or messages',
   'Harassment or hate',
   'Seems underage',

@@ -42,7 +42,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       return false;
     }
     if (filters.contains('secondChances') &&
-        !(isSecondChancesStatus(u.relationshipStatus) || u.age >= 30)) {
+        !isSecondChancesStatus(u.relationshipStatus)) {
       return false;
     }
     if (filters.contains('verified') && !u.verified) return false;

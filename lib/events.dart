@@ -192,6 +192,52 @@ class _EventsScreenState extends State<EventsScreen> {
     descCtrl.dispose();
   }
 
+  Future<void> _cancelEvent(HookinEvent e) async {
+    final ok = await confirmDialog(
+      context,
+      title: 'Cancel event?',
+      body: 'Attendees will no longer be able to RSVP.',
+      confirmText: 'Cancel event',
+      danger: true,
+    );
+    if (!ok) return;
+    try {
+      await Backend.cancelEvent(e.id);
+      await _load();
+      if (mounted) toast(context, 'Event cancelled');
+    } catch (err) {
+      if (mounted) toast(context, Backend.friendlyError(err));
+    }
+  }
+
+  Future<void> _reportEvent(HookinEvent e) async {
+    final reason = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.white,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('Report event',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+            ),
+            for (final r in reportReasons)
+              ListTile(title: Text(r), onTap: () => Navigator.pop(ctx, r)),
+          ],
+        ),
+      ),
+    );
+    if (reason == null) return;
+    try {
+      await Backend.reportEvent(e.id, reason);
+      if (mounted) toast(context, 'Event reported');
+    } catch (err) {
+      if (mounted) toast(context, Backend.friendlyError(err));
+    }
+  }
+
   String _formatDate(DateTime d) {
     const months = [
       'Jan',
@@ -262,12 +308,27 @@ class _EventsScreenState extends State<EventsScreen> {
                     ),
                     const Spacer(),
                     Text(
-                      _formatDate(e.dateTime),
-                      style: const TextStyle(
-                        color: kMuted,
+                      e.cancelled ? 'Cancelled' : _formatDate(e.dateTime),
+                      style: TextStyle(
+                        color: e.cancelled ? Colors.red : kMuted,
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                       ),
+                    ),
+                    PopupMenuButton<String>(
+                      icon: const Icon(Icons.more_horiz,
+                          size: 18, color: kMuted),
+                      onSelected: (v) {
+                        if (v == 'cancel') _cancelEvent(e);
+                        if (v == 'report') _reportEvent(e);
+                      },
+                      itemBuilder: (_) => [
+                        if (e.hostId == myId && !e.cancelled)
+                          const PopupMenuItem(
+                              value: 'cancel', child: Text('Cancel event')),
+                        const PopupMenuItem(
+                            value: 'report', child: Text('Report event')),
+                      ],
                     ),
                   ],
                 ),
@@ -309,15 +370,26 @@ class _EventsScreenState extends State<EventsScreen> {
                       ),
                     ),
                     const Spacer(),
-                    going
-                        ? OutlinedButton(
-                            onPressed: working ? null : () => _toggleRsvp(e),
-                            child: const Text('Going'),
-                          )
-                        : FilledButton(
-                            onPressed: working ? null : () => _toggleRsvp(e),
-                            child: const Text('RSVP'),
-                          ),
+                    if (e.cancelled)
+                      const Text(
+                        'Cancelled',
+                        style: TextStyle(
+                            color: Colors.red,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600),
+                      )
+                    else
+                      going
+                          ? OutlinedButton(
+                              onPressed:
+                                  working ? null : () => _toggleRsvp(e),
+                              child: const Text('Going'),
+                            )
+                          : FilledButton(
+                              onPressed:
+                                  working ? null : () => _toggleRsvp(e),
+                              child: const Text('RSVP'),
+                            ),
                   ],
                 ),
               ],

@@ -189,7 +189,9 @@ class Backend {
     required List<String> photos,
   }) async {
     final age = ageFrom(dob);
-    if (age < 18) throw Exception('You must be 18 or older to use Hookin.');
+    if (!isEligibleAge(age)) {
+      throw Exception('Hookin is available for adults aged 18 to 55.');
+    }
     final safePhotos = photos.isNotEmpty
         ? photos
         : [
@@ -832,6 +834,12 @@ class Backend {
   }
 
   static Future<void> toggleEventRsvp(HookinEvent e, bool join) async {
+    if (e.cancelled) throw Exception('This event has been cancelled.');
+    if (join &&
+        !e.attendees.contains(uid) &&
+        e.attendees.length >= e.maxAttendees) {
+      throw Exception('This event is at full capacity.');
+    }
     if (e.id.startsWith('demo_') || e.id.startsWith('local_')) {
       if (join) {
         _localDemoRsvps.add(e.id);
@@ -897,6 +905,28 @@ class Backend {
         attendees: [host.uid],
       ));
     }
+  }
+
+  static Future<void> cancelEvent(String eventId) async {
+    if (eventId.startsWith('local_')) {
+      final idx = _localCreatedEvents.indexWhere((x) => x.id == eventId);
+      if (idx != -1) {
+        _localCreatedEvents[idx] =
+            _localCreatedEvents[idx].copyWith(cancelled: true);
+      }
+      return;
+    }
+    await eventsCol.doc(eventId).update({'cancelled': true});
+  }
+
+  static Future<void> reportEvent(String eventId, String reason) async {
+    await db.collection('reports').add({
+      'reporter': uid,
+      'reportedEvent': eventId,
+      'reason': reason,
+      'type': 'event',
+      'createdAt': FieldValue.serverTimestamp(),
+    });
   }
 
   // ---------------------------------------------------------------- safety
