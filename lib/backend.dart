@@ -13,7 +13,6 @@ import 'package:image_picker/image_picker.dart';
 
 import 'cloudinary_config.dart';
 import 'models.dart';
-import 'demo_data.dart';
 
 /// All Firebase calls live here so the UI stays simple.
 class Backend {
@@ -637,25 +636,11 @@ class Backend {
       }
     }
     scored.sort((a, b) => b.value.compareTo(a.value));
-    final result = scored.map((e) => e.key).toList();
-    if (!kDebugMode) return result;
-    final demoCandidates = kDemoProfiles.where((u) {
-      if (exclude.contains(u.uid)) return false;
-      if (!_eligible(me, u, mode: mode)) return false;
-      return true;
-    }).toList();
-    return [...result, ...demoCandidates];
+    return scored.map((e) => e.key).toList();
   }
 
   static Future<AppUser?> _safeUser(String id) async {
-    if (id.startsWith('demo_')) {
-      if (!kDebugMode) return null;
-      try {
-        return kDemoProfiles.firstWhere((u) => u.uid == id);
-      } catch (_) {
-        return null;
-      }
-    }
+    if (id.startsWith('demo_')) return null;
     try {
       final d = await userRef(id).get();
       if (!d.exists) return null;
@@ -708,28 +693,6 @@ class Backend {
     }
 
     // If fewer than 3 real likes, provide demo likes matching the user's preferences
-    if (kDebugMode && out.length < 3) {
-      final myUser = me ?? await getMe();
-      final showGender = myUser?.interestedIn;
-      final candidates = kDemoProfiles.where((d) {
-        if (exclude.contains(d.uid)) return false;
-        if (showGender != null && !wants(showGender, d.gender)) return false;
-        return true;
-      }).toList();
-
-      for (var i = 0; i < candidates.length && out.length < 3; i++) {
-        final d = candidates[i];
-        if (out.any((item) => item.user.uid == d.uid)) continue;
-        // Mark the first demo like with spark: true for an exciting VIP demo experience!
-        final isSpark = out.isEmpty && i == 0;
-        out.add(LikeItem(
-          d,
-          isSpark,
-          DateTime.now().subtract(Duration(hours: (i + 1) * 2 + 1)),
-        ));
-      }
-    }
-
     return out;
   }
 
@@ -747,56 +710,6 @@ class Backend {
     try {
       return await _likeTx(myId, me, other, spark, cleanComment);
     } on FirebaseException catch (e) {
-      if (other.uid.startsWith('demo_')) {
-        final id = matchIdFor(myId, other.uid);
-        try {
-          await likes.doc('${myId}_${other.uid}').set({
-            'from': myId,
-            'to': other.uid,
-            'spark': spark,
-            if (cleanComment != null && cleanComment.isNotEmpty)
-              'comment': cleanComment,
-            'createdAt': FieldValue.serverTimestamp(),
-          });
-        } catch (_) {}
-        try {
-          await matches.doc(id).set({
-            'users': [myId, other.uid],
-            'info': {
-              myId: {'name': me.name, 'photo': me.mainPhoto ?? ''},
-              other.uid: {'name': other.name, 'photo': other.mainPhoto ?? ''},
-            },
-            'createdAt': FieldValue.serverTimestamp(),
-            'lastMessage': (cleanComment != null && cleanComment.isNotEmpty)
-                ? cleanComment
-                : 'Hey! Nice to connect with you!',
-            'lastSender': (cleanComment != null && cleanComment.isNotEmpty)
-                ? myId
-                : other.uid,
-            'lastMessageAt': FieldValue.serverTimestamp(),
-          });
-          if (cleanComment != null && cleanComment.isNotEmpty) {
-            await matches.doc(id).collection('messages').doc().set({
-              'sender': myId,
-              'text': cleanComment,
-              'createdAt': FieldValue.serverTimestamp(),
-            });
-            _scheduleDemoReply(id, other.uid, cleanComment);
-          } else {
-            await matches.doc(id).collection('messages').doc().set({
-              'sender': other.uid,
-              'text': 'Hey! Nice to connect with you! How is your day going?',
-              'createdAt': FieldValue.serverTimestamp(),
-            });
-          }
-        } catch (_) {}
-        if (spark) {
-          try {
-            await userRef(myId).update({'lastSparkAt': FieldValue.serverTimestamp()});
-          } catch (_) {}
-        }
-        return id;
-      }
       // The database refuses likes to people who blocked you. Move on quietly.
       if (e.code == 'permission-denied') {
         try {
@@ -824,8 +737,7 @@ class Backend {
       if (spark) {
         tx.update(userRef(myId), {'lastSparkAt': FieldValue.serverTimestamp()});
       }
-      final isDemo = other.uid.startsWith('demo_');
-      if (!theirs.exists && !isDemo) return null;
+      if (!theirs.exists) return null;
       if (existingMatch.exists) return id;
       final hasComment = comment != null && comment.isNotEmpty;
       tx.set(matches.doc(id), {
@@ -835,22 +747,14 @@ class Backend {
           other.uid: {'name': other.name, 'photo': other.mainPhoto ?? ''},
         },
         'createdAt': FieldValue.serverTimestamp(),
-        'lastMessage': hasComment
-            ? comment
-            : (isDemo ? 'Hey! Nice to connect with you!' : ''),
-        'lastSender': hasComment ? myId : (isDemo ? other.uid : ''),
+        'lastMessage': hasComment ? comment : '',
+        'lastSender': hasComment ? myId : '',
         'lastMessageAt': FieldValue.serverTimestamp(),
       });
       if (hasComment) {
         tx.set(matches.doc(id).collection('messages').doc(), {
           'sender': myId,
           'text': comment,
-          'createdAt': FieldValue.serverTimestamp(),
-        });
-      } else if (isDemo) {
-        tx.set(matches.doc(id).collection('messages').doc(), {
-          'sender': other.uid,
-          'text': 'Hey! Nice to connect with you! How is your day going?',
           'createdAt': FieldValue.serverTimestamp(),
         });
       }
@@ -887,40 +791,6 @@ class Backend {
         .map((s) => s.docs.map(ChatMsg.fromDoc).toList());
   }
 
-  static final List<String> _demoReplies = [
-    "Hey, good to connect with you. How's your day going?",
-    "I love that. What are your favorite things to do on weekends?",
-    "Totally agree with you. By the way, coffee or tea?",
-    "That sounds great. Tell me, what's your go-to weekend plan?",
-    "You seem really fun to talk to. What kind of music or movies do you like?",
-    "I was actually just thinking about that. Great minds think alike.",
-    "Such a good vibe. We should definitely share our favorite food spots sometime.",
-  ];
-
-  static void _scheduleDemoReply(
-      String matchId, String demoId, String userMessage) {
-    Future.delayed(const Duration(milliseconds: 1600), () async {
-      try {
-        final rnd = Random();
-        final replyText = _demoReplies[rnd.nextInt(_demoReplies.length)];
-        final mRef = matches.doc(matchId);
-        final batch = db.batch();
-        batch.set(mRef.collection('messages').doc(), {
-          'sender': demoId,
-          'text': replyText,
-          'createdAt': FieldValue.serverTimestamp(),
-        });
-        batch.update(mRef, {
-          'lastMessage':
-              replyText.length > 80 ? replyText.substring(0, 80) : replyText,
-          'lastSender': demoId,
-          'lastMessageAt': FieldValue.serverTimestamp(),
-        });
-        await batch.commit();
-      } catch (_) {}
-    });
-  }
-
   static Future<void> sendMessage(String matchId, String text,
       {String? otherId}) async {
     final t = text.trim();
@@ -939,10 +809,6 @@ class Backend {
       'lastMessageAt': FieldValue.serverTimestamp(),
     });
     await batch.commit();
-
-    if (kDebugMode && otherId != null && otherId.startsWith('demo_')) {
-      _scheduleDemoReply(matchId, otherId, t);
-    }
   }
 
   static Future<void> markChatRead(String matchId) async {
@@ -992,10 +858,6 @@ class Backend {
       'lastMessageAt': FieldValue.serverTimestamp(),
     });
     await batch.commit();
-
-    if (kDebugMode && otherId != null && otherId.startsWith('demo_')) {
-      _scheduleDemoReply(matchId, otherId, 'Nice photo!');
-    }
   }
 
   static Future<void> _deleteRefs(List<DocumentReference<Json>> refs,
@@ -1041,14 +903,9 @@ class Backend {
 
   // ---------------------------------------------------------------- events
 
-  static final Set<String> _localDemoRsvps = <String>{};
-  static final List<HookinEvent> _localCreatedEvents = <HookinEvent>[];
-
   static Future<List<HookinEvent>> events() async {
     final blocked = await _blockedIds();
-    final raw = <HookinEvent>[
-      ...(kDebugMode ? _localCreatedEvents : const <HookinEvent>[])
-    ];
+    final raw = <HookinEvent>[];
     final cutoff = Timestamp.fromDate(
         DateTime.now().subtract(const Duration(hours: 2)));
     final snap = await eventsCol
@@ -1060,14 +917,6 @@ class Backend {
       raw.add(HookinEvent.fromDoc(d));
     }
 
-    if (kDebugMode) {
-      for (final e in kDemoEvents) {
-        if (raw.any((x) => x.id == e.id)) continue;
-        final joined = _localDemoRsvps.contains(e.id);
-        final list = joined ? <String>[...e.attendees, uid] : e.attendees;
-        raw.add(e.copyWith(attendees: list));
-      }
-    }
     final out = HookinEvent.filterPublicEvents(raw, blockedUserIds: blocked);
     out.sort((a, b) => a.dateTime.compareTo(b.dateTime));
     return out;
@@ -1082,22 +931,6 @@ class Backend {
         !e.attendees.contains(uid) &&
         e.attendees.length >= e.maxAttendees) {
       throw Exception('This event is at full capacity.');
-    }
-    if (kDebugMode && (e.id.startsWith('demo_') || e.id.startsWith('local_'))) {
-      if (join) {
-        _localDemoRsvps.add(e.id);
-      } else {
-        _localDemoRsvps.remove(e.id);
-      }
-      final idx = _localCreatedEvents.indexWhere((x) => x.id == e.id);
-      if (idx != -1) {
-        final cur = _localCreatedEvents[idx];
-        final next = join
-            ? <String>{...cur.attendees, uid}.toList()
-            : cur.attendees.where((id) => id != uid).toList();
-        _localCreatedEvents[idx] = cur.copyWith(attendees: next);
-      }
-      return;
     }
     await db.runTransaction<void>((tx) async {
       final ref = eventsCol.doc(e.id);
@@ -1151,14 +984,6 @@ class Backend {
   }
 
   static Future<void> cancelEvent(String eventId) async {
-    if (eventId.startsWith('local_')) {
-      final idx = _localCreatedEvents.indexWhere((x) => x.id == eventId);
-      if (idx != -1) {
-        _localCreatedEvents[idx] =
-            _localCreatedEvents[idx].copyWith(cancelled: true);
-      }
-      return;
-    }
     await eventsCol.doc(eventId).update({'cancelled': true});
   }
 
@@ -1185,10 +1010,6 @@ class Backend {
   }
 
   static Future<void> deleteEvent(String eventId) async {
-    if (eventId.startsWith('local_')) {
-      _localCreatedEvents.removeWhere((x) => x.id == eventId);
-      return;
-    }
     final doc = await eventsCol.doc(eventId).get();
     if (!doc.exists) return;
     if (doc.data()?['hostId'] != uid) {
