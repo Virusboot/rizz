@@ -33,16 +33,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
   bool _passes(AppUser u) {
     final now = DateTime.now();
-    if (mode == DiscoveryMode.love &&
-        !(u.intent == LookingFor.dating || u.intent == LookingFor.both)) {
-      return false;
-    }
-    if (mode == DiscoveryMode.casual &&
-        !(u.intent == LookingFor.casual || u.intent == LookingFor.both)) {
-      return false;
-    }
+    if (!AppUser.matchesDiscoveryMode(u, mode)) return false;
     if (filters.contains('secondChances') &&
-        !isSecondChancesStatus(u.relationshipStatus)) {
+        !AppUser.matchesSecondChancesFilter(u)) {
       return false;
     }
     if (filters.contains('verified') && !u.verified) return false;
@@ -251,7 +244,14 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
             Expanded(
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTap: () => setState(() => mode = m),
+                onTap: () {
+                  final wasFriends = mode == DiscoveryMode.friendship;
+                  final nowFriends = m == DiscoveryMode.friendship;
+                  setState(() => mode = m);
+                  if (wasFriends != nowFriends) {
+                    widget.pool.load(widget.me, mode: m);
+                  }
+                },
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
                   curve: Curves.easeOutCubic,

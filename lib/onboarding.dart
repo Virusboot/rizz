@@ -24,6 +24,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   String? gender;
   String? interested;
   LookingFor? intent;
+  bool openToFriends = false;
   RelationshipStatus relationshipStatus = RelationshipStatus.single;
   List<String> photos = [];
   List<Prompt> prompts = [];
@@ -79,6 +80,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         gender: gender!,
         interestedIn: interested!,
         intent: intent!,
+        openToFriends: openToFriends,
         relationshipStatus: relationshipStatus,
         city: city.text,
         prompts: prompts,
@@ -212,6 +214,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       _intentTile(LookingFor.dating, 'Something real, with someone who wants the same.'),
       _intentTile(LookingFor.casual, 'Fun and no pressure, clear and honest from the start.'),
       _intentTile(LookingFor.both, 'Open to see where it goes.'),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        value: openToFriends,
+        onChanged: (v) => setState(() => openToFriends = v),
+        title: const Text('Also open to Friendship',
+            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+        subtitle: const Text('Show up in Friendship discovery for platonic connections',
+            style: TextStyle(fontSize: 12, color: kMuted)),
+      ),
       const SizedBox(height: 16),
       const Text('Relationship status',
           style: TextStyle(fontWeight: FontWeight.w700)),
