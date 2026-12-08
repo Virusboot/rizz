@@ -102,6 +102,17 @@ class Backend {
         email: email.trim(), password: password);
   }
 
+  /// Signs in with Google via Firebase Auth provider flow (free Spark plan).
+  static Future<UserCredential> signInWithGoogle() =>
+      auth.signInWithProvider(GoogleAuthProvider());
+
+  /// Links a Google account to the currently signed-in user where supported.
+  static Future<void> linkGoogleAccount() async {
+    final user = auth.currentUser;
+    if (user == null) throw Exception('No user signed in.');
+    await user.linkWithProvider(GoogleAuthProvider());
+  }
+
   static Future<void> resetPassword(String email) =>
       auth.sendPasswordResetEmail(email: email.trim());
 
@@ -1154,13 +1165,19 @@ class Backend {
   static Future<void> deleteAccount([String? password]) async {
     final user = auth.currentUser;
     if (user == null) return;
+    final hasPassword =
+        user.providerData.any((p) => p.providerId == 'password');
+    final hasGoogle =
+        user.providerData.any((p) => p.providerId == 'google.com');
     final email = user.email;
-    if (email != null) {
+    if (hasPassword && email != null) {
       if (password == null || password.isEmpty) {
         throw Exception('Enter your password to confirm deletion.');
       }
       await user.reauthenticateWithCredential(
           EmailAuthProvider.credential(email: email, password: password));
+    } else if (hasGoogle) {
+      await user.reauthenticateWithProvider(GoogleAuthProvider());
     }
 
     deleting.value = true;

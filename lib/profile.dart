@@ -854,8 +854,10 @@ class _ProfileScreenState extends State<ProfileScreen>
 
   Future<void> _deleteAccount() async {
     final messenger = ScaffoldMessenger.of(context);
-    final hasEmail = Backend.userEmail != null;
-    if (!hasEmail) {
+    final hasPassword = Backend.auth.currentUser?.providerData
+            .any((p) => p.providerId == 'password') ??
+        false;
+    if (!hasPassword) {
       final ok = await confirmDialog(
         context,
         title: 'Delete account?',
