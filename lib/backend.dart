@@ -61,7 +61,13 @@ class Backend {
         case 'network-request-failed':
           return 'No internet connection.';
         case 'operation-not-allowed':
-          return 'Email/Password sign-in is not enabled in Firebase Console.';
+          return 'This sign-in method is not enabled in Firebase Console.';
+        case 'invalid-verification-code':
+          return 'Invalid OTP code. Please check and try again.';
+        case 'session-expired':
+          return 'OTP expired. Please request a new code.';
+        case 'invalid-phone-number':
+          return 'Enter a valid phone number with country code.';
         case 'requires-recent-login':
           return 'Please sign in again and retry.';
       }
@@ -98,6 +104,46 @@ class Backend {
 
   static Future<void> resetPassword(String email) =>
       auth.sendPasswordResetEmail(email: email.trim());
+
+  /// Sends a real SMS OTP via Firebase Phone Auth.
+  static Future<void> sendPhoneOtp({
+    required String phoneNumber,
+    int? forceResendingToken,
+    required void Function(String verificationId, int? resendToken) onCodeSent,
+    required void Function(PhoneAuthCredential credential) onAutoVerified,
+    required void Function(String error) onFailed,
+  }) async {
+    await auth.verifyPhoneNumber(
+      phoneNumber: phoneNumber,
+      timeout: const Duration(seconds: 60),
+      forceResendingToken: forceResendingToken,
+      verificationCompleted: onAutoVerified,
+      verificationFailed: (e) => onFailed(friendlyError(e)),
+      codeSent: (verificationId, resendToken) =>
+          onCodeSent(verificationId, resendToken),
+      codeAutoRetrievalTimeout: (_) {},
+    );
+  }
+
+  static Future<UserCredential> verifyPhoneOtp(
+      String verificationId, String smsCode) {
+    final cred = PhoneAuthProvider.credential(
+      verificationId: verificationId,
+      smsCode: smsCode.trim(),
+    );
+    return auth.signInWithCredential(cred);
+  }
+
+  static Future<void> linkPhoneOtp(
+      String verificationId, String smsCode) async {
+    final user = auth.currentUser;
+    if (user == null) throw Exception('No user signed in.');
+    final cred = PhoneAuthProvider.credential(
+      verificationId: verificationId,
+      smsCode: smsCode.trim(),
+    );
+    await user.linkWithCredential(cred);
+  }
 
   static Future<void> signOut() async {
     // Stop pushes for this account on this phone.
@@ -782,6 +828,66 @@ class Backend {
     }
   }
 
+  static Future<void> markChatRead(String matchId) async {
+    try {
+      await matches.doc(matchId).update({
+        'readAt.$uid': FieldValue.serverTimestamp(),
+      });
+    } catch (_) {}
+  }
+
+  static Future<void> setTyping(String matchId, bool typing) async {
+    try {
+      await matches.doc(matchId).update({
+        'typing.$uid':
+            typing ? FieldValue.serverTimestamp() : FieldValue.delete(),
+      });
+    } catch (_) {}
+  }
+
+  static Future<void> sendImageMessage(String matchId,
+      {String? otherId}) async {
+    final x = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1080,
+      maxHeight: 1440,
+      imageQuality: 80,
+    );
+    if (x == null) return;
+    final bytes = await x.readAsBytes();
+    if (bytes.length > 5 * 1024 * 1024) {
+      throw Exception('Image must be smaller than 5 MB.');
+    }
+    String mediaUrl;
+    try {
+      final ref = storage.ref(
+          'chat_media/$matchId/$uid/${DateTime.now().millisecondsSinceEpoch}.jpg');
+      await ref.putData(bytes, SettableMetadata(contentType: 'image/jpeg'));
+      mediaUrl = await ref.getDownloadURL();
+    } catch (_) {
+      mediaUrl = 'data:image/jpeg;base64,${base64Encode(bytes)}';
+    }
+
+    final mRef = matches.doc(matchId);
+    final batch = db.batch();
+    batch.set(mRef.collection('messages').doc(), {
+      'sender': uid,
+      'text': 'Photo',
+      'imageUrl': mediaUrl,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+    batch.update(mRef, {
+      'lastMessage': 'Sent a photo',
+      'lastSender': uid,
+      'lastMessageAt': FieldValue.serverTimestamp(),
+    });
+    await batch.commit();
+
+    if (otherId != null && otherId.startsWith('demo_')) {
+      _scheduleDemoReply(matchId, otherId, 'Nice photo!');
+    }
+  }
+
   static Future<void> _deleteRefs(List<DocumentReference<Json>> refs,
       {int chunk = 400}) async {
     for (var i = 0; i < refs.length; i += chunk) {
@@ -857,12 +963,32 @@ class Backend {
       return;
     }
     try {
-      await eventsCol.doc(e.id).update({
-        'attendees': join
-            ? FieldValue.arrayUnion([uid])
-            : FieldValue.arrayRemove([uid]),
+      await db.runTransaction<void>((tx) async {
+        final ref = eventsCol.doc(e.id);
+        final snap = await tx.get(ref);
+        if (!snap.exists) throw Exception('Event not found.');
+        final data = snap.data()!;
+        if ((data['cancelled'] ?? false) as bool) {
+          throw Exception('This event has been cancelled.');
+        }
+        final attendees =
+            List<String>.from((data['attendees'] ?? <dynamic>[]) as List);
+        final maxCap = (data['maxAttendees'] ?? 24) as int;
+        if (join) {
+          if (attendees.contains(uid)) return;
+          if (attendees.length >= maxCap) {
+            throw Exception('This event is at full capacity.');
+          }
+          attendees.add(uid);
+        } else {
+          attendees.remove(uid);
+        }
+        tx.update(ref, {'attendees': attendees});
       });
-    } catch (_) {
+    } on FirebaseException catch (err) {
+      if (err.code == 'permission-denied' || err.code == 'failed-precondition') {
+        rethrow;
+      }
       if (join) {
         _localDemoRsvps.add(e.id);
       } else {
@@ -919,12 +1045,23 @@ class Backend {
     await eventsCol.doc(eventId).update({'cancelled': true});
   }
 
-  static Future<void> reportEvent(String eventId, String reason) async {
+  static Future<void> reportEvent(String eventId, String reason,
+      {String? explanation}) async {
     await db.collection('reports').add({
       'reporter': uid,
       'reportedEvent': eventId,
       'reason': reason,
+      if (explanation != null && explanation.trim().isNotEmpty)
+        'explanation': explanation.trim(),
       'type': 'event',
+      'status': moderationStatusCode(ModerationStatus.open),
+      'auditTrail': [
+        {
+          'action': 'REPORT_CREATED',
+          'by': uid,
+          'at': DateTime.now().toUtc().toIso8601String(),
+        }
+      ],
       'createdAt': FieldValue.serverTimestamp(),
     });
   }
@@ -957,7 +1094,7 @@ class Backend {
   /// Files a report. If it came from a chat, the last messages are attached
   /// as evidence because the chat is deleted when the user is blocked.
   static Future<void> report(String otherId, String reason,
-      {String? matchId}) async {
+      {String? matchId, String? explanation}) async {
     final evidence = <Json>[];
     if (matchId != null) {
       try {
@@ -977,8 +1114,36 @@ class Backend {
       'reporter': uid,
       'reported': otherId,
       'reason': reason,
+      if (explanation != null && explanation.trim().isNotEmpty)
+        'explanation': explanation.trim(),
+      'type': matchId != null ? 'message' : 'profile',
       'matchId': matchId,
       'evidence': evidence,
+      'status': moderationStatusCode(ModerationStatus.open),
+      'auditTrail': [
+        {
+          'action': 'REPORT_CREATED',
+          'by': uid,
+          'at': DateTime.now().toUtc().toIso8601String(),
+        }
+      ],
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  static Future<void> submitAppeal(String reason) async {
+    await db.collection('reports').add({
+      'reporter': uid,
+      'type': 'appeal',
+      'reason': reason.trim(),
+      'status': moderationStatusCode(ModerationStatus.appealed),
+      'auditTrail': [
+        {
+          'action': 'APPEAL_SUBMITTED',
+          'by': uid,
+          'at': DateTime.now().toUtc().toIso8601String(),
+        }
+      ],
       'createdAt': FieldValue.serverTimestamp(),
     });
   }
@@ -986,13 +1151,17 @@ class Backend {
   // --------------------------------------------------------------- account
 
   /// Permanently deletes the account and all of its data.
-  static Future<void> deleteAccount(String password) async {
+  static Future<void> deleteAccount([String? password]) async {
     final user = auth.currentUser;
     if (user == null) return;
     final email = user.email;
-    if (email == null) throw Exception('Cannot verify this account.');
-    await user.reauthenticateWithCredential(
-        EmailAuthProvider.credential(email: email, password: password));
+    if (email != null) {
+      if (password == null || password.isEmpty) {
+        throw Exception('Enter your password to confirm deletion.');
+      }
+      await user.reauthenticateWithCredential(
+          EmailAuthProvider.credential(email: email, password: password));
+    }
 
     deleting.value = true;
     try {

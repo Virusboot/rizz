@@ -386,12 +386,50 @@ class AppUser {
   }
 }
 
+enum ModerationStatus {
+  open,
+  underReview,
+  actionTaken,
+  dismissed,
+  appealed,
+}
+
+String moderationStatusCode(ModerationStatus s) {
+  switch (s) {
+    case ModerationStatus.open:
+      return 'OPEN';
+    case ModerationStatus.underReview:
+      return 'UNDER_REVIEW';
+    case ModerationStatus.actionTaken:
+      return 'ACTION_TAKEN';
+    case ModerationStatus.dismissed:
+      return 'DISMISSED';
+    case ModerationStatus.appealed:
+      return 'APPEALED';
+  }
+}
+
+/// Normalizes a phone number, applying [defaultCountryCode] (+91) when no '+' prefix is given.
+String normalizePhone(String raw, {String defaultCountryCode = '+91'}) {
+  final cleaned = raw.replaceAll(RegExp(r'[\s\-\(\)]'), '');
+  if (cleaned.isEmpty) return '';
+  if (cleaned.startsWith('+')) return cleaned;
+  if (cleaned.startsWith('0') && cleaned.length == 11) {
+    return '$defaultCountryCode${cleaned.substring(1)}';
+  }
+  return '$defaultCountryCode$cleaned';
+}
+
+bool isValidE164Phone(String phone) =>
+    RegExp(r'^\+[1-9]\d{9,14}$').hasMatch(phone);
+
 class ChatMsg {
   final String id;
   final String sender;
   final String text;
+  final String? imageUrl;
   final DateTime? at;
-  const ChatMsg(this.id, this.sender, this.text, this.at);
+  const ChatMsg(this.id, this.sender, this.text, this.at, {this.imageUrl});
 
   factory ChatMsg.fromDoc(DocumentSnapshot<Json> d) {
     final m = d.data() ?? <String, dynamic>{};
@@ -400,6 +438,7 @@ class ChatMsg {
       (m['sender'] ?? '') as String,
       (m['text'] ?? '') as String,
       (m['createdAt'] as Timestamp?)?.toDate(),
+      imageUrl: m['imageUrl'] as String?,
     );
   }
 }
@@ -411,6 +450,8 @@ class MatchItem {
   final String lastMessage;
   final String lastSender;
   final DateTime? lastAt;
+  final Map<String, DateTime> readAt;
+  final Map<String, DateTime> typing;
 
   const MatchItem({
     required this.id,
@@ -419,10 +460,22 @@ class MatchItem {
     required this.lastMessage,
     required this.lastSender,
     this.lastAt,
+    this.readAt = const <String, DateTime>{},
+    this.typing = const <String, DateTime>{},
   });
 
   factory MatchItem.fromDoc(DocumentSnapshot<Json> d) {
     final m = d.data() ?? <String, dynamic>{};
+    Map<String, DateTime> parseTimes(dynamic raw) {
+      final out = <String, DateTime>{};
+      if (raw is Map) {
+        raw.forEach((k, v) {
+          if (k is String && v is Timestamp) out[k] = v.toDate();
+        });
+      }
+      return out;
+    }
+
     return MatchItem(
       id: d.id,
       users: List<String>.from((m['users'] ?? <dynamic>[]) as List),
@@ -430,7 +483,23 @@ class MatchItem {
       lastMessage: (m['lastMessage'] ?? '') as String,
       lastSender: (m['lastSender'] ?? '') as String,
       lastAt: (m['lastMessageAt'] as Timestamp?)?.toDate(),
+      readAt: parseTimes(m['readAt']),
+      typing: parseTimes(m['typing']),
     );
+  }
+
+  bool isOtherTyping(String me, {DateTime? now}) {
+    final t = typing[otherId(me)];
+    if (t == null) return false;
+    final ref = now ?? DateTime.now();
+    return ref.difference(t).inSeconds < 5;
+  }
+
+  bool isLastMessageReadByOther(String me) {
+    if (lastSender != me || lastAt == null) return false;
+    final otherRead = readAt[otherId(me)];
+    if (otherRead == null) return false;
+    return !otherRead.isBefore(lastAt!);
   }
 
   String otherId(String me) =>

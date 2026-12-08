@@ -1,8 +1,8 @@
-// Cloud Functions that send push notifications for Rizz.
+// Cloud Functions that send push notifications for Hookin.
 // Deploy with: firebase deploy --only functions
 
 const { setGlobalOptions } = require('firebase-functions/v2');
-const { onDocumentCreated } = require('firebase-functions/v2/firestore');
+const { onDocumentCreated, onDocumentUpdated } = require('firebase-functions/v2/firestore');
 const logger = require('firebase-functions/logger');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore } = require('firebase-admin/firestore');
@@ -26,10 +26,16 @@ function truncate(text, max) {
 }
 
 /** Sends a push to every device of a user. Never throws. */
-async function send(uid, notification, data) {
+async function send(uid, notification, data, fromUid = null) {
   try {
     const user = await db.doc(`users/${uid}`).get();
-    if (!user.exists || user.get('notify') === false) return;
+    if (!user.exists || user.get('notify') === false || user.get('suspended') === true) {
+      return;
+    }
+    if (fromUid) {
+      const blocked = await db.doc(`blocks/${uid}_${fromUid}`).get();
+      if (blocked.exists) return;
+    }
 
     const snap = await db.collection(`users/${uid}/tokens`).get();
     const tokens = snap.docs.map((d) => d.id);
@@ -67,9 +73,9 @@ exports.onLikeCreated = onDocumentCreated('likes/{likeId}', async (event) => {
   if (back.exists) return;
 
   const notification = like.spark
-    ? { title: 'Someone sent you a Spark', body: 'Open Rizz to see who.' }
-    : { title: 'Someone likes you', body: 'Open Likes You to see who.' };
-  await send(like.to, notification, { type: 'like' });
+    ? { title: 'Someone sent you a Spark', body: 'Open Hookin to see who.' }
+    : { title: 'Someone likes you', body: 'Open Likes to see who.' };
+  await send(like.to, notification, { type: 'like' }, like.from);
 });
 
 // It's a match: tell both people.
@@ -110,10 +116,37 @@ exports.onMessageCreated = onDocumentCreated(
 
     const info = match.get('info') || {};
     const name = (info[msg.sender] && info[msg.sender].name) || 'New message';
+    const bodyText = msg.imageUrl ? 'Sent a photo' : truncate(msg.text, 120);
     await send(
       to,
-      { title: name, body: truncate(msg.text, 120) },
-      { type: 'message', matchId: event.params.matchId }
+      { title: name, body: bodyText },
+      { type: 'message', matchId: event.params.matchId },
+      msg.sender
+    );
+  }
+);
+
+// Notify attendees when an event is cancelled by its host.
+exports.onEventCancelled = onDocumentUpdated(
+  'events/{eventId}',
+  async (event) => {
+    const before = event.data && event.data.before.data();
+    const after = event.data && event.data.after.data();
+    if (!before || !after) return;
+    if (before.cancelled === true || after.cancelled !== true) return;
+
+    const attendees = (after.attendees || []).filter((id) => id !== after.hostId);
+    await Promise.all(
+      attendees.map((uid) =>
+        send(
+          uid,
+          {
+            title: 'Event cancelled',
+            body: `${after.title || 'An event you joined'} was cancelled by the host.`,
+          },
+          { type: 'event', eventId: event.params.eventId }
+        )
+      )
     );
   }
 );

@@ -123,4 +123,50 @@ void main() {
     expect(modeLabel(DiscoveryMode.friendship), 'Friendship');
     expect(modeLabel(DiscoveryMode.social), 'Social');
   });
+
+  test('normalizePhone and isValidE164Phone enforce +91 default and E.164', () {
+    expect(normalizePhone('9876543210'), '+919876543210');
+    expect(normalizePhone('09876543210'), '+919876543210');
+    expect(normalizePhone('+1 415 555 0199'), '+14155550199');
+    expect(isValidE164Phone('+919876543210'), isTrue);
+    expect(isValidE164Phone('9876543210'), isFalse);
+    expect(isValidE164Phone('+9112345'), isFalse);
+  });
+
+  test('ModerationStatus codes match backend workflow states', () {
+    expect(moderationStatusCode(ModerationStatus.open), 'OPEN');
+    expect(moderationStatusCode(ModerationStatus.underReview), 'UNDER_REVIEW');
+    expect(moderationStatusCode(ModerationStatus.actionTaken), 'ACTION_TAKEN');
+    expect(moderationStatusCode(ModerationStatus.dismissed), 'DISMISSED');
+    expect(moderationStatusCode(ModerationStatus.appealed), 'APPEALED');
+  });
+
+  test('MatchItem typing expires after 5s and read receipts track lastAt', () {
+    final now = DateTime.now();
+    final activeTyping = MatchItem(
+      id: 'm1',
+      users: const ['u1', 'u2'],
+      info: const {},
+      lastMessage: 'Hi',
+      lastSender: 'u1',
+      lastAt: now.subtract(const Duration(minutes: 1)),
+      readAt: {'u2': now},
+      typing: {'u2': now.subtract(const Duration(seconds: 2))},
+    );
+    expect(activeTyping.isOtherTyping('u1', now: now), isTrue);
+    expect(activeTyping.isLastMessageReadByOther('u1'), isTrue);
+
+    final staleTyping = MatchItem(
+      id: 'm2',
+      users: const ['u1', 'u2'],
+      info: const {},
+      lastMessage: 'Hi',
+      lastSender: 'u1',
+      lastAt: now,
+      readAt: {'u2': now.subtract(const Duration(minutes: 2))},
+      typing: {'u2': now.subtract(const Duration(seconds: 8))},
+    );
+    expect(staleTyping.isOtherTyping('u1', now: now), isFalse);
+    expect(staleTyping.isLastMessageReadByOther('u1'), isFalse);
+  });
 }

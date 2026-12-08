@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -567,19 +570,45 @@ class _ChatScreenState extends State<ChatScreen> {
   final ctrl = TextEditingController();
   late final Stream<List<ChatMsg>> stream =
       Backend.watchMessages(widget.matchId);
+  late final Stream<DocumentSnapshot<Json>> matchStream =
+      Backend.matches.doc(widget.matchId).snapshots();
   bool sending = false;
+  bool sendingPhoto = false;
+  DateTime? _lastTypingWrite;
+  Timer? _typingClearTimer;
 
   @override
   void initState() {
     super.initState();
     Backend.openChatId = widget.matchId;
+    Backend.markChatRead(widget.matchId);
   }
 
   @override
   void dispose() {
+    _typingClearTimer?.cancel();
+    Backend.setTyping(widget.matchId, false);
     if (Backend.openChatId == widget.matchId) Backend.openChatId = null;
     ctrl.dispose();
     super.dispose();
+  }
+
+  void _onChanged(String val) {
+    final hasText = val.trim().isNotEmpty;
+    if (!hasText) {
+      Backend.setTyping(widget.matchId, false);
+      return;
+    }
+    final now = DateTime.now();
+    if (_lastTypingWrite == null ||
+        now.difference(_lastTypingWrite!).inSeconds >= 2) {
+      _lastTypingWrite = now;
+      Backend.setTyping(widget.matchId, true);
+    }
+    _typingClearTimer?.cancel();
+    _typingClearTimer = Timer(const Duration(seconds: 4), () {
+      Backend.setTyping(widget.matchId, false);
+    });
   }
 
   String _hm(DateTime d) =>
@@ -589,6 +618,8 @@ class _ChatScreenState extends State<ChatScreen> {
     final t = (customText ?? ctrl.text).trim();
     if (t.isEmpty || sending) return;
     if (customText == null) ctrl.clear();
+    _typingClearTimer?.cancel();
+    Backend.setTyping(widget.matchId, false);
     setState(() => sending = true);
     try {
       await Backend.sendMessage(widget.matchId, t, otherId: widget.otherId);
@@ -599,6 +630,17 @@ class _ChatScreenState extends State<ChatScreen> {
       }
     }
     if (mounted) setState(() => sending = false);
+  }
+
+  Future<void> _sendPhoto() async {
+    if (sendingPhoto) return;
+    setState(() => sendingPhoto = true);
+    try {
+      await Backend.sendImageMessage(widget.matchId, otherId: widget.otherId);
+    } catch (e) {
+      if (mounted) toast(context, Backend.friendlyError(e));
+    }
+    if (mounted) setState(() => sendingPhoto = false);
   }
 
   Future<void> _menu(String v) async {
@@ -624,14 +666,16 @@ class _ChatScreenState extends State<ChatScreen> {
     if (done && mounted) Navigator.pop(context);
   }
 
-  Widget _bubble(ChatMsg m, bool mine) {
+  Widget _bubble(ChatMsg m, bool mine, {String? receipt}) {
     return Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
         constraints:
             BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
         margin: const EdgeInsets.symmetric(vertical: 3),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        padding: EdgeInsets.symmetric(
+            horizontal: m.imageUrl != null ? 6 : 14,
+            vertical: m.imageUrl != null ? 6 : 10),
         decoration: BoxDecoration(
           color: mine ? kBrand : kSoft,
           borderRadius: BorderRadius.only(
@@ -645,15 +689,27 @@ class _ChatScreenState extends State<ChatScreen> {
           crossAxisAlignment: CrossAxisAlignment.end,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(m.text,
-                style: TextStyle(
-                    color: mine ? Colors.white : kInk,
-                    fontSize: 15,
-                    height: 1.3)),
-            if (m.at != null)
+            if (m.imageUrl != null)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 240),
+                  child: NetImage(url: m.imageUrl),
+                ),
+              )
+            else
+              Text(m.text,
+                  style: TextStyle(
+                      color: mine ? Colors.white : kInk,
+                      fontSize: 15,
+                      height: 1.3)),
+            if (m.at != null || receipt != null)
               Padding(
-                padding: const EdgeInsets.only(top: 3),
-                child: Text(_hm(m.at!),
+                padding: EdgeInsets.only(
+                    top: 3, right: m.imageUrl != null ? 6 : 0),
+                child: Text(
+                    [if (m.at != null) _hm(m.at!), if (receipt != null) receipt]
+                        .join(' · '),
                     style: TextStyle(
                         fontSize: 10,
                         color: mine ? Colors.white70 : kMuted)),
@@ -667,145 +723,189 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   Widget build(BuildContext context) {
     final me = Backend.uid;
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: kBg,
-        surfaceTintColor: Colors.transparent,
-        titleSpacing: 0,
-        title: Row(children: [
-          Avatar(url: widget.otherPhoto, radius: 18),
-          const SizedBox(width: 10),
-          Flexible(
-            child: Text(widget.otherName,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w700)),
-          ),
-        ]),
-        actions: [
-          PopupMenuButton<String>(
-            onSelected: _menu,
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'unmatch', child: Text('Unmatch')),
-              PopupMenuItem(value: 'safety', child: Text('Report or block')),
-            ],
-          ),
-        ],
-      ),
-      body: Column(children: [
-        Container(
-          width: double.infinity,
-          decoration: const BoxDecoration(
-            color: kSoft,
-            border: Border(bottom: BorderSide(color: kLine)),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-          child: const Text(
-            'Stay safe: never share OTPs or send money. Meet in public first.',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 11.5, color: kMuted),
-          ),
-        ),
-        Expanded(
-          child: GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            onTap: () => FocusScope.of(context).unfocus(),
-            child: StreamBuilder<List<ChatMsg>>(
-              stream: stream,
-              builder: (context, snap) {
-                if (snap.hasError) {
-                  return EmptyState(
-                    icon: Icons.chat_bubble_outline,
-                    title: 'Chat not available',
-                    body: 'This chat may have been closed.',
-                    cta: 'Go back',
-                    onCta: () => Navigator.pop(context),
-                  );
-                }
-                if (!snap.hasData) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                final msgs = snap.data!;
-                if (msgs.isEmpty) {
-                  return Center(
-                    child: Text('Say hi to ${widget.otherName}.',
-                        style: const TextStyle(color: kMuted)),
-                  );
-                }
-                return ListView.builder(
-                  reverse: true,
-                  padding: const EdgeInsets.all(16),
-                  itemCount: msgs.length,
-                  itemBuilder: (_, i) =>
-                      _bubble(msgs[i], msgs[i].sender == me),
-                );
-              },
-            ),
-          ),
-        ),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          child: Row(
-            children: [
-              for (final prompt in const [
-                'Hey! How has your day been?',
-                'Coffee or drinks this weekend?',
-                'Loved your profile',
-                'What is your go-to weekend vibe?',
-              ])
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ActionChip(
-                    visualDensity: VisualDensity.compact,
-                    backgroundColor: kSoft,
-                    side: const BorderSide(color: kLine),
-                    shape: const StadiumBorder(),
-                    label: Text(prompt,
+    return StreamBuilder<DocumentSnapshot<Json>>(
+      stream: matchStream,
+      builder: (context, matchSnap) {
+        final match = (matchSnap.hasData && matchSnap.data!.exists)
+            ? MatchItem.fromDoc(matchSnap.data!)
+            : null;
+        final isTyping = match?.isOtherTyping(me) ?? false;
+        final isRead = match?.isLastMessageReadByOther(me) ?? false;
+
+        return Scaffold(
+          appBar: AppBar(
+            backgroundColor: kBg,
+            surfaceTintColor: Colors.transparent,
+            titleSpacing: 0,
+            title: Row(children: [
+              Avatar(url: widget.otherPhoto, radius: 18),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(widget.otherName,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                            fontSize: 12,
-                            color: kInk,
-                            fontWeight: FontWeight.w500)),
-                    onPressed: () => _send(prompt),
-                  ),
+                            fontWeight: FontWeight.w700, fontSize: 16)),
+                    if (isTyping)
+                      const Text('typing...',
+                          style: TextStyle(
+                              fontSize: 11.5,
+                              color: kBrand,
+                              fontWeight: FontWeight.w600)),
+                  ],
                 ),
-            ],
-          ),
-        ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-            child: Row(children: [
-              Expanded(
-                child: TextField(
-                  controller: ctrl,
-                  maxLength: 1000,
-                  maxLines: 4,
-                  minLines: 1,
-                  textInputAction: TextInputAction.send,
-                  onSubmitted: (_) => _send(),
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: inputDeco('Message').copyWith(
-                    counterText: '',
-                    contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 18, vertical: 12),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(30),
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              IconButton.filled(
-                style: IconButton.styleFrom(backgroundColor: kBrand),
-                onPressed: _send,
-                icon: const Icon(Icons.arrow_upward),
               ),
             ]),
+            actions: [
+              PopupMenuButton<String>(
+                onSelected: _menu,
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'unmatch', child: Text('Unmatch')),
+                  PopupMenuItem(value: 'safety', child: Text('Report or block')),
+                ],
+              ),
+            ],
           ),
-        ),
-      ]),
+          body: Column(children: [
+            Container(
+              width: double.infinity,
+              decoration: const BoxDecoration(
+                color: kSoft,
+                border: Border(bottom: BorderSide(color: kLine)),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              child: const Text(
+                'Stay safe: never share OTPs or send money. Meet in public first.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 11.5, color: kMuted),
+              ),
+            ),
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTap: () => FocusScope.of(context).unfocus(),
+                child: StreamBuilder<List<ChatMsg>>(
+                  stream: stream,
+                  builder: (context, snap) {
+                    if (snap.hasError) {
+                      return EmptyState(
+                        icon: Icons.chat_bubble_outline,
+                        title: 'Chat not available',
+                        body: 'This chat may have been closed.',
+                        cta: 'Go back',
+                        onCta: () => Navigator.pop(context),
+                      );
+                    }
+                    if (!snap.hasData) {
+                      return const Center(child: CircularProgressIndicator());
+                    }
+                    final msgs = snap.data!;
+                    if (msgs.isNotEmpty && msgs.first.sender != me) {
+                      Backend.markChatRead(widget.matchId);
+                    }
+                    if (msgs.isEmpty) {
+                      return Center(
+                        child: Text('Say hi to ${widget.otherName}.',
+                            style: const TextStyle(color: kMuted)),
+                      );
+                    }
+                    return ListView.builder(
+                      reverse: true,
+                      padding: const EdgeInsets.all(16),
+                      itemCount: msgs.length,
+                      itemBuilder: (_, i) {
+                        final m = msgs[i];
+                        final mine = m.sender == me;
+                        final receipt = (i == 0 && mine)
+                            ? (isRead ? 'Read' : 'Sent')
+                            : null;
+                        return _bubble(m, mine, receipt: receipt);
+                      },
+                    );
+                  },
+                ),
+              ),
+            ),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: Row(
+                children: [
+                  for (final prompt in const [
+                    'Hey! How has your day been?',
+                    'Coffee or drinks this weekend?',
+                    'Loved your profile',
+                    'What is your go-to weekend vibe?',
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ActionChip(
+                        visualDensity: VisualDensity.compact,
+                        backgroundColor: kSoft,
+                        side: const BorderSide(color: kLine),
+                        shape: const StadiumBorder(),
+                        label: Text(prompt,
+                            style: const TextStyle(
+                                fontSize: 12,
+                                color: kInk,
+                                fontWeight: FontWeight.w500)),
+                        onPressed: () => _send(prompt),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 4, 12, 8),
+                child: Row(children: [
+                  IconButton(
+                    icon: sendingPhoto
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.photo_outlined, color: kMuted),
+                    tooltip: 'Send photo',
+                    onPressed: sendingPhoto ? null : _sendPhoto,
+                  ),
+                  Expanded(
+                    child: TextField(
+                      controller: ctrl,
+                      maxLength: 1000,
+                      maxLines: 4,
+                      minLines: 1,
+                      onChanged: _onChanged,
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: (_) => _send(),
+                      textCapitalization: TextCapitalization.sentences,
+                      decoration: inputDeco('Message').copyWith(
+                        counterText: '',
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 18, vertical: 12),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(30),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.filled(
+                    style: IconButton.styleFrom(backgroundColor: kBrand),
+                    onPressed: () => _send(),
+                    icon: const Icon(Icons.arrow_upward),
+                  ),
+                ]),
+              ),
+            ),
+          ]),
+        );
+      },
     );
   }
 }

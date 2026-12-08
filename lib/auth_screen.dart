@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'backend.dart';
+import 'models.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -141,7 +144,22 @@ class _LoginScreenState extends State<LoginScreen> {
                                 fontSize: 16, fontWeight: FontWeight.w700),
                           ),
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(50),
+                      shape: const StadiumBorder(),
+                    ),
+                    icon: const Icon(Icons.phone_android_rounded, size: 18),
+                    onPressed: busy
+                        ? null
+                        : () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                  builder: (_) => const PhoneAuthScreen()),
+                            ),
+                    label: const Text('Continue with Phone (OTP)'),
+                  ),
+                  const SizedBox(height: 16),
                   TextButton(
                     onPressed: busy ? null : _openSignUp,
                     child: const Text(
@@ -296,7 +314,22 @@ class _SignUpScreenState extends State<SignUpScreen> {
                                 fontSize: 16, fontWeight: FontWeight.w700),
                           ),
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(50),
+                      shape: const StadiumBorder(),
+                    ),
+                    icon: const Icon(Icons.phone_android_rounded, size: 18),
+                    onPressed: busy
+                        ? null
+                        : () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                  builder: (_) => const PhoneAuthScreen()),
+                            ),
+                    label: const Text('Continue with Phone (OTP)'),
+                  ),
+                  const SizedBox(height: 16),
                   TextButton(
                     onPressed: busy ? null : () => Navigator.of(context).pop(),
                     child: const Text(
@@ -308,6 +341,211 @@ class _SignUpScreenState extends State<SignUpScreen> {
                       ),
                     ),
                   ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Mobile OTP Authentication (+91 India default) using Firebase Phone Auth.
+class PhoneAuthScreen extends StatefulWidget {
+  const PhoneAuthScreen({super.key});
+
+  @override
+  State<PhoneAuthScreen> createState() => _PhoneAuthScreenState();
+}
+
+class _PhoneAuthScreenState extends State<PhoneAuthScreen> {
+  final phoneCtrl = TextEditingController();
+  final otpCtrl = TextEditingController();
+  String countryCode = '+91';
+  String? verificationId;
+  int? resendToken;
+  bool busy = false;
+  int cooldown = 0;
+  Timer? _timer;
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    phoneCtrl.dispose();
+    otpCtrl.dispose();
+    super.dispose();
+  }
+
+  void _startCooldown() {
+    _timer?.cancel();
+    setState(() => cooldown = 60);
+    _timer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) {
+        t.cancel();
+        return;
+      }
+      if (cooldown <= 1) {
+        t.cancel();
+        setState(() => cooldown = 0);
+      } else {
+        setState(() => cooldown--);
+      }
+    });
+  }
+
+  Future<void> _sendOtp() async {
+    final full = normalizePhone(phoneCtrl.text, defaultCountryCode: countryCode);
+    if (!isValidE164Phone(full)) {
+      toast(context, 'Enter a valid 10-digit mobile number.');
+      return;
+    }
+    setState(() => busy = true);
+    await Backend.sendPhoneOtp(
+      phoneNumber: full,
+      forceResendingToken: resendToken,
+      onCodeSent: (verId, token) {
+        if (!mounted) return;
+        setState(() {
+          verificationId = verId;
+          resendToken = token;
+          busy = false;
+        });
+        _startCooldown();
+        toast(context, 'OTP sent to $full');
+      },
+      onAutoVerified: (cred) async {
+        try {
+          await Backend.auth.signInWithCredential(cred);
+          if (mounted) Navigator.of(context).pop();
+        } catch (e) {
+          if (mounted) toast(context, Backend.friendlyError(e));
+        }
+      },
+      onFailed: (err) {
+        if (!mounted) return;
+        setState(() => busy = false);
+        toast(context, err);
+      },
+    );
+  }
+
+  Future<void> _verifyOtp() async {
+    final verId = verificationId;
+    if (verId == null) return;
+    final code = otpCtrl.text.trim();
+    if (code.length < 6) {
+      toast(context, 'Enter the 6-digit OTP.');
+      return;
+    }
+    setState(() => busy = true);
+    try {
+      await Backend.verifyPhoneOtp(verId, code);
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) toast(context, Backend.friendlyError(e));
+    }
+    if (mounted) setState(() => busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final codeSent = verificationId != null;
+    return Scaffold(
+      backgroundColor: kBg,
+      appBar: AppBar(title: const Text('Phone sign in')),
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    codeSent ? 'Enter verification code' : 'Continue with phone',
+                    style: displayStyle(size: 28),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    codeSent
+                        ? 'Enter the 6-digit code sent via SMS.'
+                        : 'We will send a one-time verification code to your mobile number.',
+                    style: const TextStyle(color: kMuted, fontSize: 14),
+                  ),
+                  const SizedBox(height: 24),
+                  if (!codeSent) ...[
+                    Row(
+                      children: [
+                        SizedBox(
+                          width: 96,
+                          child: DropdownButtonFormField<String>(
+                            value: countryCode,
+                            decoration: inputDeco('Code'),
+                            items: const ['+91', '+1', '+44', '+971']
+                                .map((c) => DropdownMenuItem(
+                                    value: c, child: Text(c)))
+                                .toList(),
+                            onChanged: (v) {
+                              if (v != null) setState(() => countryCode = v);
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextField(
+                            controller: phoneCtrl,
+                            keyboardType: TextInputType.phone,
+                            decoration: inputDeco('Mobile number',
+                                hint: '9876543210'),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+                    FilledButton(
+                      style: FilledButton.styleFrom(
+                          minimumSize: const Size.fromHeight(52)),
+                      onPressed: busy ? null : _sendOtp,
+                      child: busy
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2, color: Colors.white),
+                            )
+                          : const Text('Send OTP'),
+                    ),
+                  ] else ...[
+                    TextField(
+                      controller: otpCtrl,
+                      keyboardType: TextInputType.number,
+                      maxLength: 6,
+                      decoration: inputDeco('6-digit OTP'),
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      style: FilledButton.styleFrom(
+                          minimumSize: const Size.fromHeight(52)),
+                      onPressed: busy ? null : _verifyOtp,
+                      child: busy
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2, color: Colors.white),
+                            )
+                          : const Text('Verify & Continue'),
+                    ),
+                    const SizedBox(height: 12),
+                    TextButton(
+                      onPressed: (busy || cooldown > 0) ? null : _sendOtp,
+                      child: Text(cooldown > 0
+                          ? 'Resend OTP in ${cooldown}s'
+                          : 'Resend OTP'),
+                    ),
+                  ],
                 ],
               ),
             ),

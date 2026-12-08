@@ -854,6 +854,26 @@ class _ProfileScreenState extends State<ProfileScreen>
 
   Future<void> _deleteAccount() async {
     final messenger = ScaffoldMessenger.of(context);
+    final hasEmail = Backend.userEmail != null;
+    if (!hasEmail) {
+      final ok = await confirmDialog(
+        context,
+        title: 'Delete account?',
+        body:
+            'This permanently deletes your profile, photos, matches and chats. This cannot be undone.',
+        confirmText: 'Delete',
+        danger: true,
+      );
+      if (!ok) return;
+      try {
+        await Backend.deleteAccount();
+      } catch (e) {
+        messenger
+            .showSnackBar(SnackBar(content: Text(Backend.friendlyError(e))));
+      }
+      return;
+    }
+
     final ctrl = TextEditingController();
     final pw = await showDialog<String>(
       context: context,
