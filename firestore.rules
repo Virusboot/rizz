@@ -171,9 +171,16 @@ service cloud.firestore {
 
     // ------------------------------------------------------------- calls
     match /calls/{callId} {
-      allow read: if signedIn()
-        && (resource.data.callerId == request.auth.uid
-            || resource.data.calleeId == request.auth.uid);
+      function isCallParticipant(d) {
+        return signedIn()
+          && (d.callerId == request.auth.uid || d.calleeId == request.auth.uid);
+      }
+
+      function isTerminalCall(status) {
+        return status in ['rejected', 'busy', 'ended', 'missed', 'failed'];
+      }
+
+      allow read: if isCallParticipant(resource.data);
 
       allow create: if signedIn()
         && request.resource.data.callerId == request.auth.uid
@@ -181,28 +188,40 @@ service cloud.firestore {
         && request.resource.data.calleeId != request.auth.uid
         && request.resource.data.callType in ['audio', 'video']
         && request.resource.data.status == 'ringing'
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('suspended', false) == false
+        && get(/databases/$(database)/documents/users/$(request.resource.data.calleeId)).data.get('suspended', false) == false
         && request.auth.uid in get(/databases/$(database)/documents/matches/$(request.resource.data.matchId)).data.users
         && request.resource.data.calleeId in get(/databases/$(database)/documents/matches/$(request.resource.data.matchId)).data.users
         && !exists(/databases/$(database)/documents/blocks/$(request.resource.data.calleeId + '_' + request.auth.uid))
         && !exists(/databases/$(database)/documents/blocks/$(request.auth.uid + '_' + request.resource.data.calleeId));
 
-      allow update: if signedIn()
-        && (resource.data.callerId == request.auth.uid
-            || resource.data.calleeId == request.auth.uid)
+      allow update: if isCallParticipant(resource.data)
+        && !isTerminalCall(resource.data.status)
         && request.resource.data.callerId == resource.data.callerId
         && request.resource.data.calleeId == resource.data.calleeId
-        && request.resource.data.matchId == resource.data.matchId;
+        && request.resource.data.matchId == resource.data.matchId
+        && request.resource.data.callType == resource.data.callType
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.status in ['ringing', 'accepted', 'rejected', 'busy', 'ended', 'missed', 'failed']
+        && (!(request.resource.data.status in ['accepted', 'rejected', 'busy'])
+            || request.auth.uid == resource.data.calleeId)
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['offer'])
+            || request.auth.uid == resource.data.callerId)
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['answer'])
+            || request.auth.uid == resource.data.calleeId);
 
       match /callerCandidates/{candId} {
-        allow read, create, delete: if signedIn()
-          && (get(/databases/$(database)/documents/calls/$(callId)).data.callerId == request.auth.uid
-              || get(/databases/$(database)/documents/calls/$(callId)).data.calleeId == request.auth.uid);
+        allow read, delete: if isCallParticipant(get(/databases/$(database)/documents/calls/$(callId)).data);
+        allow create: if signedIn()
+          && get(/databases/$(database)/documents/calls/$(callId)).data.callerId == request.auth.uid
+          && !isTerminalCall(get(/databases/$(database)/documents/calls/$(callId)).data.status);
       }
 
       match /calleeCandidates/{candId} {
-        allow read, create, delete: if signedIn()
-          && (get(/databases/$(database)/documents/calls/$(callId)).data.callerId == request.auth.uid
-              || get(/databases/$(database)/documents/calls/$(callId)).data.calleeId == request.auth.uid);
+        allow read, delete: if isCallParticipant(get(/databases/$(database)/documents/calls/$(callId)).data);
+        allow create: if signedIn()
+          && get(/databases/$(database)/documents/calls/$(callId)).data.calleeId == request.auth.uid
+          && !isTerminalCall(get(/databases/$(database)/documents/calls/$(callId)).data.status);
       }
     }
   }
