@@ -745,8 +745,13 @@ class ProfileBody extends StatelessWidget {
       );
 
   Widget _vitalsStrip() {
+    final showStatus = user.showRelationshipStatus ||
+        requiresRomanticDisclosure(user.relationshipStatus);
     final items = <(IconData, String)>[
       (Icons.cake_outlined, '${user.age}'),
+      if (showStatus &&
+          user.relationshipStatus != RelationshipStatus.privateStatus)
+        (Icons.person_outline_rounded, statusLabel(user.relationshipStatus)),
       if (user.height.isNotEmpty) (Icons.straighten_rounded, user.height),
       if (user.city.isNotEmpty) (Icons.location_on_outlined, user.city),
       (Icons.favorite_border_rounded, intentLabel(user.intent)),

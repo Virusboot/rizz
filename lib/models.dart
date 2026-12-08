@@ -2,6 +2,65 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 typedef Json = Map<String, dynamic>;
 
+enum DiscoveryMode { love, casual, friendship, social }
+
+String modeLabel(DiscoveryMode m) {
+  switch (m) {
+    case DiscoveryMode.love:
+      return 'Love';
+    case DiscoveryMode.casual:
+      return 'Casual';
+    case DiscoveryMode.friendship:
+      return 'Friendship';
+    case DiscoveryMode.social:
+      return 'Social';
+  }
+}
+
+enum RelationshipStatus {
+  single,
+  divorced,
+  separated,
+  widowed,
+  married,
+  partnered,
+  privateStatus,
+}
+
+RelationshipStatus statusFrom(String? s) {
+  for (final r in RelationshipStatus.values) {
+    if (r.name == s) return r;
+  }
+  return RelationshipStatus.single;
+}
+
+String statusLabel(RelationshipStatus r) {
+  switch (r) {
+    case RelationshipStatus.single:
+      return 'Single';
+    case RelationshipStatus.divorced:
+      return 'Divorced';
+    case RelationshipStatus.separated:
+      return 'Separated';
+    case RelationshipStatus.widowed:
+      return 'Widowed';
+    case RelationshipStatus.married:
+      return 'Married';
+    case RelationshipStatus.partnered:
+      return 'In a relationship';
+    case RelationshipStatus.privateStatus:
+      return 'Prefer not to say';
+  }
+}
+
+bool isSecondChancesStatus(RelationshipStatus r) =>
+    r == RelationshipStatus.divorced ||
+    r == RelationshipStatus.separated ||
+    r == RelationshipStatus.widowed;
+
+bool requiresRomanticDisclosure(RelationshipStatus r) =>
+    r == RelationshipStatus.married || r == RelationshipStatus.partnered;
+
 enum LookingFor { dating, casual, both }
 
 LookingFor intentFrom(String? s) {
@@ -116,6 +175,8 @@ class AppUser {
   final String gender;
   final String interestedIn;
   final LookingFor intent;
+  final RelationshipStatus relationshipStatus;
+  final bool showRelationshipStatus;
   final String city;
   final List<Prompt> prompts;
   final List<String> photos;
@@ -147,6 +208,8 @@ class AppUser {
     required this.gender,
     required this.interestedIn,
     required this.intent,
+    this.relationshipStatus = RelationshipStatus.single,
+    this.showRelationshipStatus = true,
     required this.city,
     required this.prompts,
     required this.photos,
@@ -182,6 +245,8 @@ class AppUser {
       gender: (m['gender'] ?? 'man') as String,
       interestedIn: (m['interestedIn'] ?? 'everyone') as String,
       intent: intentFrom(m['intent'] as String?),
+      relationshipStatus: statusFrom(m['relationshipStatus'] as String?),
+      showRelationshipStatus: (m['showRelationshipStatus'] ?? true) as bool,
       city: (m['city'] ?? '') as String,
       prompts: rawPrompts
           .map((e) => Prompt.fromMap(Map<String, dynamic>.from(e as Map)))
@@ -253,6 +318,8 @@ class AppUser {
     String? gender,
     String? interestedIn,
     LookingFor? intent,
+    RelationshipStatus? relationshipStatus,
+    bool? showRelationshipStatus,
     String? city,
     List<Prompt>? prompts,
     List<String>? photos,
@@ -284,6 +351,9 @@ class AppUser {
       gender: gender ?? this.gender,
       interestedIn: interestedIn ?? this.interestedIn,
       intent: intent ?? this.intent,
+      relationshipStatus: relationshipStatus ?? this.relationshipStatus,
+      showRelationshipStatus:
+          showRelationshipStatus ?? this.showRelationshipStatus,
       city: city ?? this.city,
       prompts: prompts ?? this.prompts,
       photos: photos ?? this.photos,
@@ -386,6 +456,65 @@ class LikeItem {
   final DateTime? at;
   final String? comment;
   const LikeItem(this.user, this.spark, this.at, {this.comment});
+}
+
+class HookinEvent {
+  final String id;
+  final String title;
+  final String category;
+  final String city;
+  final DateTime dateTime;
+  final String hostId;
+  final String hostName;
+  final String description;
+  final List<String> attendees;
+  final int maxAttendees;
+  final String? imageUrl;
+
+  const HookinEvent({
+    required this.id,
+    required this.title,
+    required this.category,
+    required this.city,
+    required this.dateTime,
+    required this.hostId,
+    required this.hostName,
+    required this.description,
+    this.attendees = const <String>[],
+    this.maxAttendees = 24,
+    this.imageUrl,
+  });
+
+  factory HookinEvent.fromDoc(DocumentSnapshot<Json> d) {
+    final m = d.data() ?? <String, dynamic>{};
+    return HookinEvent(
+      id: d.id,
+      title: (m['title'] ?? '') as String,
+      category: (m['category'] ?? 'Social') as String,
+      city: (m['city'] ?? '') as String,
+      dateTime: (m['dateTime'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      hostId: (m['hostId'] ?? '') as String,
+      hostName: (m['hostName'] ?? 'Hookin Host') as String,
+      description: (m['description'] ?? '') as String,
+      attendees: List<String>.from((m['attendees'] ?? <dynamic>[]) as List),
+      maxAttendees: (m['maxAttendees'] ?? 24) as int,
+      imageUrl: m['imageUrl'] as String?,
+    );
+  }
+
+  HookinEvent copyWith({List<String>? attendees}) => HookinEvent(
+        id: id,
+        title: title,
+        category: category,
+        city: city,
+        dateTime: dateTime,
+        hostId: hostId,
+        hostName: hostName,
+        description: description,
+        attendees: attendees ?? this.attendees,
+        maxAttendees: maxAttendees,
+        imageUrl: imageUrl,
+      );
 }
 
 /// Computes a deterministic compatibility percentage (65–98%) based on

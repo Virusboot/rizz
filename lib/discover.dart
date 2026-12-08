@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'backend.dart';
+import 'events.dart';
 import 'likes_matches.dart';
 import 'models.dart';
 import 'profile.dart';
@@ -19,12 +20,12 @@ class DiscoverScreen extends StatefulWidget {
 }
 
 class _DiscoverScreenState extends State<DiscoverScreen> {
+  DiscoveryMode mode = DiscoveryMode.love;
   final Set<String> filters = <String>{};
   bool busy = false;
 
   static const chipDefs = <String, String>{
-    'dating': 'Dating',
-    'casual': 'Casual',
+    'secondChances': 'Second Chances',
     'verified': 'Verified',
     'active': 'Active today',
     'new': 'New here',
@@ -32,12 +33,16 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
   bool _passes(AppUser u) {
     final now = DateTime.now();
-    if (filters.contains('dating') &&
+    if (mode == DiscoveryMode.love &&
         !(u.intent == LookingFor.dating || u.intent == LookingFor.both)) {
       return false;
     }
-    if (filters.contains('casual') &&
+    if (mode == DiscoveryMode.casual &&
         !(u.intent == LookingFor.casual || u.intent == LookingFor.both)) {
+      return false;
+    }
+    if (filters.contains('secondChances') &&
+        !(isSecondChancesStatus(u.relationshipStatus) || u.age >= 30)) {
       return false;
     }
     if (filters.contains('verified') && !u.verified) return false;
@@ -231,6 +236,47 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     ]);
   }
 
+  Widget _modeBar() {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: kSoft,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: kLine),
+      ),
+      child: Row(
+        children: [
+          for (final m in DiscoveryMode.values)
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => setState(() => mode = m),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOutCubic,
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  decoration: BoxDecoration(
+                    color: mode == m ? kBrand : Colors.transparent,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    modeLabel(m),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: mode == m ? Colors.white : kMuted,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Column(children: [
@@ -240,17 +286,18 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
           final list = widget.pool.pool.where(_passes).toList();
           final current = list.isNotEmpty ? list.first : null;
           return Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 8, 4),
+            padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
             child: Row(children: [
               const RizzLogo(size: 24),
               const Spacer(),
-              if (widget.pool.lastPassed != null)
+              if (mode != DiscoveryMode.social &&
+                  widget.pool.lastPassed != null)
                 IconButton(
                   icon: const Icon(Icons.undo_rounded, size: 22),
                   tooltip: 'Undo pass',
                   onPressed: _undo,
                 ),
-              if (current != null)
+              if (mode != DiscoveryMode.social && current != null)
                 IconButton(
                   icon: const Icon(Icons.more_horiz_rounded, size: 22),
                   tooltip: 'Safety options',
@@ -265,14 +312,19 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
           );
         },
       ),
-      _chips(),
-      const SizedBox(height: 4),
-      Expanded(
-        child: AnimatedBuilder(
-          animation: widget.pool,
-          builder: (context, _) => _content(widget.pool),
+      _modeBar(),
+      if (mode == DiscoveryMode.social)
+        Expanded(child: EventsScreen(me: widget.me))
+      else ...[
+        _chips(),
+        const SizedBox(height: 4),
+        Expanded(
+          child: AnimatedBuilder(
+            animation: widget.pool,
+            builder: (context, _) => _content(widget.pool),
+          ),
         ),
-      ),
+      ],
     ]);
   }
 }

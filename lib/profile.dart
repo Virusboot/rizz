@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'backend.dart';
+import 'discover.dart';
 import 'models.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -245,10 +246,19 @@ class _ProfileScreenState extends State<ProfileScreen>
       _tile(
         Icons.auto_awesome,
         kBrand,
-        'Spark',
+        'Standouts & Sparks',
         me.canSpark
-            ? 'You have 1 free Spark this week. Send it from the Sparks tab.'
-            : 'Your next free Spark is in ${me.sparkDaysLeft} day(s).',
+            ? 'You have 1 free Spark this week. Tap to browse Standouts.'
+            : 'Next free Spark in ${me.sparkDaysLeft} day(s). Tap to view Standouts.',
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute<void>(
+            builder: (_) => Scaffold(
+              appBar: AppBar(title: const Text('Standouts')),
+              body: SparksScreen(me: me, pool: widget.pool),
+            ),
+          ),
+        ),
       ),
     ]);
   }
@@ -1240,6 +1250,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   late final TextEditingController height =
       TextEditingController(text: widget.me.height);
   late LookingFor intent = widget.me.intent;
+  late RelationshipStatus relationshipStatus = widget.me.relationshipStatus;
+  late bool showRelationshipStatus = widget.me.showRelationshipStatus;
   late List<String> photos = [...widget.me.photos];
   late List<Prompt> prompts = [...widget.me.prompts];
   late List<String> interests = [...widget.me.interests];
@@ -1278,6 +1290,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         name: name.text.trim(),
         city: city.text.trim(),
         intent: intent,
+        relationshipStatus: relationshipStatus,
+        showRelationshipStatus: showRelationshipStatus,
         prompts: prompts,
         photos: photos,
         occupation: occupation.text,
@@ -1372,6 +1386,50 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           ],
         ),
         const SizedBox(height: 16),
+        const Text('Relationship status',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final r in RelationshipStatus.values)
+              ChoiceChip(
+                label: Text(statusLabel(r)),
+                selected: relationshipStatus == r,
+                showCheckmark: false,
+                selectedColor: kInk,
+                backgroundColor: Colors.white,
+                side:
+                    BorderSide(color: relationshipStatus == r ? kInk : kLine),
+                shape: const StadiumBorder(),
+                labelStyle: TextStyle(
+                  color: relationshipStatus == r ? Colors.white : kInk,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13,
+                ),
+                onSelected: (_) => setState(() => relationshipStatus = r),
+              ),
+          ],
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: requiresRomanticDisclosure(relationshipStatus)
+              ? true
+              : showRelationshipStatus,
+          onChanged: requiresRomanticDisclosure(relationshipStatus)
+              ? null
+              : (v) => setState(() => showRelationshipStatus = v),
+          title: const Text('Show relationship status on profile',
+              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+          subtitle: Text(
+            requiresRomanticDisclosure(relationshipStatus)
+                ? 'Required for honest romantic discovery'
+                : 'Visible in your profile vitals bar',
+            style: const TextStyle(fontSize: 12, color: kMuted),
+          ),
+        ),
+        const SizedBox(height: 12),
         const Text('Interests',
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
         const SizedBox(height: 10),
@@ -1441,8 +1499,8 @@ class PreferencesScreen extends StatefulWidget {
 class _PreferencesScreenState extends State<PreferencesScreen> {
   late String interested = widget.me.interestedIn;
   late RangeValues age = RangeValues(
-    widget.me.ageMin.clamp(18, 60).toDouble(),
-    widget.me.ageMax.clamp(18, 60).toDouble(),
+    widget.me.ageMin.clamp(18, 55).toDouble(),
+    widget.me.ageMax.clamp(18, 55).toDouble(),
   );
   late bool sameCity = widget.me.sameCity;
   bool saving = false;
@@ -1453,7 +1511,7 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
       await Backend.updatePrefs(
         interestedIn: interested,
         ageMin: age.start.round(),
-        ageMax: age.end.round() >= 60 ? 99 : age.end.round(),
+        ageMax: age.end.round(),
         sameCity: sameCity,
       );
       final fresh = await Backend.getMe();
@@ -1509,13 +1567,13 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
         ]),
         const SizedBox(height: 24),
         Text(
-            'Age range: ${age.start.round()} to ${age.end.round()}${age.end.round() >= 60 ? '+' : ''}',
+            'Age range: ${age.start.round()} to ${age.end.round()}',
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
         RangeSlider(
           values: age,
           min: 18,
-          max: 60,
-          divisions: 42,
+          max: 55,
+          divisions: 37,
           activeColor: kBrand,
           labels: RangeLabels('${age.start.round()}', '${age.end.round()}'),
           onChanged: (v) => setState(() => age = v),

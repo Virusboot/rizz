@@ -92,7 +92,7 @@ class Notifications {
   static Future<void> _open(RemoteMessage m) async {
     final type = m.data['type'];
     if (type == 'like') {
-      requestedTab.value = 2;
+      requestedTab.value = 1;
       return;
     }
     final matchId = m.data['matchId'];

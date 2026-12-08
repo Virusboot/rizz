@@ -32,6 +32,7 @@ class Backend {
   static CollectionReference<Json> get likes => db.collection('likes');
   static CollectionReference<Json> get matches => db.collection('matches');
   static CollectionReference<Json> get blocks => db.collection('blocks');
+  static CollectionReference<Json> get eventsCol => db.collection('events');
 
   static DocumentReference<Json> userRef(String id) => users.doc(id);
 
@@ -181,6 +182,8 @@ class Backend {
     required String gender,
     required String interestedIn,
     required LookingFor intent,
+    RelationshipStatus relationshipStatus = RelationshipStatus.single,
+    bool showRelationshipStatus = true,
     required String city,
     required List<Prompt> prompts,
     required List<String> photos,
@@ -200,6 +203,8 @@ class Backend {
       'gender': gender,
       'interestedIn': interestedIn,
       'intent': intent.name,
+      'relationshipStatus': relationshipStatus.name,
+      'showRelationshipStatus': showRelationshipStatus,
       'city': city.trim(),
       'prompts': prompts.map((p) => p.toMap()).toList(),
       'photos': safePhotos,
@@ -208,7 +213,7 @@ class Backend {
       'paused': false,
       'onboarded': true,
       'ageMin': max(18, age - 8),
-      'ageMax': min(99, age + 12),
+      'ageMax': min(55, age + 12),
       'sameCity': false,
       'createdAt': FieldValue.serverTimestamp(),
       'lastActive': FieldValue.serverTimestamp(),
@@ -228,6 +233,8 @@ class Backend {
     required LookingFor intent,
     required List<Prompt> prompts,
     required List<String> photos,
+    RelationshipStatus? relationshipStatus,
+    bool? showRelationshipStatus,
     String? occupation,
     String? education,
     String? height,
@@ -240,6 +247,12 @@ class Backend {
       'prompts': prompts.map((p) => p.toMap()).toList(),
       'photos': photos,
     };
+    if (relationshipStatus != null) {
+      data['relationshipStatus'] = relationshipStatus.name;
+    }
+    if (showRelationshipStatus != null) {
+      data['showRelationshipStatus'] = showRelationshipStatus;
+    }
     if (occupation != null) data['occupation'] = occupation.trim();
     if (education != null) data['education'] = education.trim();
     if (height != null) data['height'] = height.trim();
@@ -792,6 +805,98 @@ class Backend {
       }
       await matches.doc(matchId).delete();
     } catch (_) {}
+  }
+
+  // ---------------------------------------------------------------- events
+
+  static final Set<String> _localDemoRsvps = <String>{};
+  static final List<HookinEvent> _localCreatedEvents = <HookinEvent>[];
+
+  static Future<List<HookinEvent>> events() async {
+    final out = <HookinEvent>[..._localCreatedEvents];
+    try {
+      final snap = await eventsCol.orderBy('dateTime').limit(40).get();
+      for (final d in snap.docs) {
+        out.add(HookinEvent.fromDoc(d));
+      }
+    } catch (_) {}
+
+    for (final e in kDemoEvents) {
+      if (out.any((x) => x.id == e.id)) continue;
+      final joined = _localDemoRsvps.contains(e.id);
+      final list = joined ? <String>[...e.attendees, uid] : e.attendees;
+      out.add(e.copyWith(attendees: list));
+    }
+    out.sort((a, b) => a.dateTime.compareTo(b.dateTime));
+    return out;
+  }
+
+  static Future<void> toggleEventRsvp(HookinEvent e, bool join) async {
+    if (e.id.startsWith('demo_') || e.id.startsWith('local_')) {
+      if (join) {
+        _localDemoRsvps.add(e.id);
+      } else {
+        _localDemoRsvps.remove(e.id);
+      }
+      final idx = _localCreatedEvents.indexWhere((x) => x.id == e.id);
+      if (idx != -1) {
+        final cur = _localCreatedEvents[idx];
+        final next = join
+            ? <String>{...cur.attendees, uid}.toList()
+            : cur.attendees.where((id) => id != uid).toList();
+        _localCreatedEvents[idx] = cur.copyWith(attendees: next);
+      }
+      return;
+    }
+    try {
+      await eventsCol.doc(e.id).update({
+        'attendees': join
+            ? FieldValue.arrayUnion([uid])
+            : FieldValue.arrayRemove([uid]),
+      });
+    } catch (_) {
+      if (join) {
+        _localDemoRsvps.add(e.id);
+      } else {
+        _localDemoRsvps.remove(e.id);
+      }
+    }
+  }
+
+  static Future<void> createEvent({
+    required AppUser host,
+    required String title,
+    required String category,
+    required String city,
+    required String description,
+    required DateTime dateTime,
+  }) async {
+    try {
+      await eventsCol.add({
+        'title': title.trim(),
+        'category': category,
+        'city': city.trim(),
+        'description': description.trim(),
+        'dateTime': Timestamp.fromDate(dateTime),
+        'hostId': host.uid,
+        'hostName': host.name,
+        'attendees': [host.uid],
+        'maxAttendees': 24,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    } catch (_) {
+      _localCreatedEvents.add(HookinEvent(
+        id: 'local_${DateTime.now().millisecondsSinceEpoch}',
+        title: title.trim(),
+        category: category,
+        city: city.trim(),
+        dateTime: dateTime,
+        hostId: host.uid,
+        hostName: host.name,
+        description: description.trim(),
+        attendees: [host.uid],
+      ));
+    }
   }
 
   // ---------------------------------------------------------------- safety

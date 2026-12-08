@@ -24,6 +24,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   String? gender;
   String? interested;
   LookingFor? intent;
+  RelationshipStatus relationshipStatus = RelationshipStatus.single;
   List<String> photos = [];
   List<Prompt> prompts = [];
 
@@ -85,6 +86,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         gender: gender!,
         interestedIn: interested!,
         intent: intent!,
+        relationshipStatus: relationshipStatus,
         city: city.text,
         prompts: finalPrompts,
         photos: finalPhotos,
@@ -216,7 +218,32 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       _intentTile(LookingFor.dating, 'Something real, with someone who wants the same.'),
       _intentTile(LookingFor.casual, 'Fun and no pressure, clear and honest from the start.'),
       _intentTile(LookingFor.both, 'Open to see where it goes.'),
-      const SizedBox(height: 12),
+      const SizedBox(height: 16),
+      const Text('Relationship status',
+          style: TextStyle(fontWeight: FontWeight.w700)),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final r in RelationshipStatus.values)
+            ChoiceChip(
+              label: Text(statusLabel(r)),
+              selected: relationshipStatus == r,
+              showCheckmark: false,
+              selectedColor: kInk,
+              backgroundColor: Colors.white,
+              side: BorderSide(color: relationshipStatus == r ? kInk : kLine),
+              shape: const StadiumBorder(),
+              labelStyle: TextStyle(
+                color: relationshipStatus == r ? Colors.white : kInk,
+                fontWeight: FontWeight.w600,
+              ),
+              onSelected: (_) => setState(() => relationshipStatus = r),
+            ),
+        ],
+      ),
+      const SizedBox(height: 16),
       TextField(
         controller: city,
         maxLength: 40,

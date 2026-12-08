@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import 'backend.dart';
 import 'discover.dart';
+import 'events.dart';
 import 'likes_matches.dart';
 import 'models.dart';
 import 'notifications.dart';
@@ -64,11 +65,11 @@ class _ShellState extends State<Shell> {
       case 0:
         return DiscoverScreen(me: currentMe, pool: pool);
       case 1:
-        return SparksScreen(me: currentMe, pool: pool);
-      case 2:
         return LikesScreen(me: currentMe, pool: pool);
-      case 3:
+      case 2:
         return MatchesScreen(me: currentMe);
+      case 3:
+        return EventsScreen(me: currentMe);
       default:
         return ProfileScreen(me: currentMe, pool: pool);
     }
@@ -104,9 +105,9 @@ class _ShellState extends State<Shell> {
             child: Row(
               children: [
                 _item(0, Icons.explore_outlined, Icons.explore_rounded, 'Discover'),
-                _item(1, Icons.auto_awesome_outlined, Icons.auto_awesome_rounded, 'Sparks'),
-                _item(2, Icons.favorite_border_rounded, Icons.favorite_rounded, 'Likes'),
-                _item(3, Icons.chat_bubble_outline_rounded, Icons.chat_bubble_rounded, 'Matches'),
+                _item(1, Icons.favorite_border_rounded, Icons.favorite_rounded, 'Likes'),
+                _item(2, Icons.chat_bubble_outline_rounded, Icons.chat_bubble_rounded, 'Chats'),
+                _item(3, Icons.event_outlined, Icons.event_rounded, 'Events'),
                 _item(4, Icons.person_outline_rounded, Icons.person_rounded, 'Profile'),
               ],
             ),

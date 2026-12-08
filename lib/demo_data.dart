@@ -9,6 +9,7 @@ final List<AppUser> kDemoProfiles = [
     gender: 'woman',
     interestedIn: 'men',
     intent: LookingFor.dating,
+    relationshipStatus: RelationshipStatus.single,
     city: 'Mumbai',
     occupation: 'Product Designer',
     education: 'NID Ahmedabad',
@@ -141,6 +142,7 @@ final List<AppUser> kDemoProfiles = [
     gender: 'woman',
     interestedIn: 'men',
     intent: LookingFor.dating,
+    relationshipStatus: RelationshipStatus.divorced,
     city: 'Pune',
     occupation: 'Architect',
     education: 'CEPT University',
@@ -176,6 +178,7 @@ final List<AppUser> kDemoProfiles = [
     gender: 'man',
     interestedIn: 'women',
     intent: LookingFor.dating,
+    relationshipStatus: RelationshipStatus.single,
     city: 'Mumbai',
     occupation: 'Creative Director',
     education: "St. Xavier's",
@@ -275,6 +278,7 @@ final List<AppUser> kDemoProfiles = [
     gender: 'man',
     interestedIn: 'women',
     intent: LookingFor.both,
+    relationshipStatus: RelationshipStatus.separated,
     city: 'Hyderabad',
     occupation: 'Product Manager',
     education: 'ISB Hyderabad',
@@ -333,6 +337,69 @@ final List<AppUser> kDemoProfiles = [
       Prompt('We will get along if',
           'You love living in the moment and appreciate good live music.'),
     ],
+  ),
+];
+
+final List<HookinEvent> kDemoEvents = [
+  HookinEvent(
+    id: 'demo_event_1',
+    title: 'Sunday Specialty Coffee & Conversation',
+    category: 'Coffee & Food',
+    city: 'Mumbai',
+    dateTime: DateTime.now().add(const Duration(days: 2, hours: 4)),
+    hostId: 'demo_girl_1',
+    hostName: 'Ananya',
+    description:
+        'Relaxed morning meetup for coffee lovers and meaningful conversations in Bandra.',
+    attendees: const ['demo_girl_1', 'demo_boy_1', 'demo_girl_5'],
+    maxAttendees: 16,
+    imageUrl:
+        'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?w=800&auto=format&fit=crop&q=80',
+  ),
+  HookinEvent(
+    id: 'demo_event_2',
+    title: 'Second Chances Book & Chai Circle',
+    category: 'Arts & Culture',
+    city: 'Delhi',
+    dateTime: DateTime.now().add(const Duration(days: 4, hours: 6)),
+    hostId: 'demo_boy_2',
+    hostName: 'Kabir',
+    description:
+        'An open, welcoming space for adults 25-55 to share stories, books, and build genuine friendships.',
+    attendees: const ['demo_boy_2', 'demo_girl_2'],
+    maxAttendees: 20,
+    imageUrl:
+        'https://images.unsplash.com/photo-1524995997946-a1c2e315a42f?w=800&auto=format&fit=crop&q=80',
+  ),
+  HookinEvent(
+    id: 'demo_event_3',
+    title: 'Cubbon Park Morning Walk & Breakfast',
+    category: 'Outdoors',
+    city: 'Bangalore',
+    dateTime: DateTime.now().add(const Duration(days: 5, hours: 2)),
+    hostId: 'demo_girl_3',
+    hostName: 'Priya',
+    description:
+        'Easy-paced morning walk followed by South Indian filter coffee and dosa.',
+    attendees: const ['demo_girl_3', 'demo_boy_3'],
+    maxAttendees: 25,
+    imageUrl:
+        'https://images.unsplash.com/photo-1519331379826-f10be5486c6f?w=800&auto=format&fit=crop&q=80',
+  ),
+  HookinEvent(
+    id: 'demo_event_4',
+    title: 'Acoustic Sunset & Board Games',
+    category: 'Games & Social',
+    city: 'Goa',
+    dateTime: DateTime.now().add(const Duration(days: 7, hours: 5)),
+    hostId: 'demo_boy_5',
+    hostName: 'Vikram',
+    description:
+        'Evening board games, live acoustic guitar, and meeting warm people.',
+    attendees: const ['demo_boy_5', 'demo_girl_4'],
+    maxAttendees: 18,
+    imageUrl:
+        'https://images.unsplash.com/photo-1511632765486-a01980e01a18?w=800&auto=format&fit=crop&q=80',
   ),
 ];
 
