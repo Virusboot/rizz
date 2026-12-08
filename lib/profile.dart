@@ -1073,6 +1073,19 @@ class _ProfileScreenState extends State<ProfileScreen>
         Backend.auth.currentUser?.email ?? 'View your account details',
         onTap: _showAccountInfo,
       ),
+      if (!(Backend.auth.currentUser?.providerData
+              .any((p) => p.providerId == 'google.com') ??
+          false))
+        _tile(
+          Icons.g_mobiledata_rounded,
+          kBrand,
+          'Link Google account',
+          'Sign in with Google on this same profile',
+          onTap: () => _run(
+            () => Backend.linkGoogleAccount(),
+            done: 'Google account linked',
+          ),
+        ),
       _tile(
         Icons.privacy_tip_outlined,
         const Color(0xFF34495E),

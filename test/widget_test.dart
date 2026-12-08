@@ -1,4 +1,6 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rizz/backend.dart';
 import 'package:rizz/call_config.dart';
 import 'package:rizz/call_service.dart';
 import 'package:rizz/models.dart';
@@ -245,6 +247,27 @@ void main() {
         matchUsers: const ['u1', 'u2'],
       ),
       isFalse,
+    );
+  });
+
+  test('Backend.friendlyError maps auth errors clearly', () {
+    expect(
+      Backend.friendlyError(FirebaseAuthException(code: 'wrong-password')),
+      'Email or password is incorrect.',
+    );
+    expect(
+      Backend.friendlyError(FirebaseAuthException(code: 'invalid-credential')),
+      'Email or password is incorrect.',
+    );
+    expect(
+      Backend.friendlyError(
+          FirebaseAuthException(code: 'email-already-in-use')),
+      'An account with this email already exists. Try signing in.',
+    );
+    expect(
+      Backend.friendlyError(
+          FirebaseAuthException(code: 'requires-recent-login')),
+      'Please sign in again and retry.',
     );
   });
 }
