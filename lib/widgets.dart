@@ -213,10 +213,7 @@ class EmptyState extends StatelessWidget {
           const SizedBox(height: 20),
           Text(title,
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.3)),
+              style: displayStyle(size: 22)),
           const SizedBox(height: 8),
           Text(body,
               textAlign: TextAlign.center,
@@ -242,11 +239,7 @@ class EmptyState extends StatelessWidget {
 Widget screenTitle(String t, {Widget? trailing}) => Padding(
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
       child: Row(children: [
-        Text(t,
-            style: const TextStyle(
-                fontSize: 28,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.7)),
+        Text(t, style: displayStyle(size: 30)),
         const Spacer(),
         if (trailing != null) trailing,
       ]),
@@ -717,11 +710,11 @@ class ProfileBody extends StatelessWidget {
                         fontWeight: FontWeight.w600)),
                 const SizedBox(height: 8),
                 Text(p.a,
-                    style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.3,
-                        height: 1.25)),
+                    style: displayStyle(
+                        size: 21,
+                        weight: FontWeight.w600,
+                        height: 1.28,
+                        letterSpacing: -0.2)),
               ],
             ),
           ),
@@ -822,10 +815,7 @@ class ProfileBody extends StatelessWidget {
           Flexible(
             child: Text(user.name,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.6)),
+                style: displayStyle(size: 30)),
           ),
           if (user.verified) ...[
             const SizedBox(width: 6),

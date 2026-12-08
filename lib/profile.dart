@@ -1125,10 +1125,7 @@ class _ProfileScreenState extends State<ProfileScreen>
             child: Text(
               '${me.name}, ${me.age}',
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.4),
+              style: displayStyle(size: 24),
             ),
           ),
           const SizedBox(width: 6),

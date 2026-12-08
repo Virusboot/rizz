@@ -114,11 +114,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Widget _title(String t, String sub) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(t,
-              style: const TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.6)),
+          Text(t, style: displayStyle(size: 28)),
           const SizedBox(height: 6),
           Text(sub, style: const TextStyle(color: kMuted, fontSize: 15)),
           const SizedBox(height: 20),
