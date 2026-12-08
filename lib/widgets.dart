@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import 'backend.dart';
@@ -146,6 +148,22 @@ class NetImage extends StatelessWidget {
   Widget build(BuildContext context) {
     final u = url;
     if (u == null || u.isEmpty) return _placeholder();
+    if (u.startsWith('data:image/')) {
+      final comma = u.indexOf(',');
+      if (comma != -1) {
+        try {
+          final bytes = base64Decode(u.substring(comma + 1));
+          return Image.memory(
+            bytes,
+            fit: fit,
+            errorBuilder: (_, __, ___) => _placeholder(),
+          );
+        } catch (_) {
+          return _placeholder();
+        }
+      }
+      return _placeholder();
+    }
     return Image.network(
       u,
       fit: fit,

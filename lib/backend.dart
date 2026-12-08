@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -309,19 +310,25 @@ class Backend {
   static Future<String?> pickAndUploadPhoto() async {
     final x = await ImagePicker().pickImage(
       source: ImageSource.gallery,
-      maxWidth: 1080,
-      maxHeight: 1440,
-      imageQuality: 82,
+      maxWidth: 720,
+      maxHeight: 960,
+      imageQuality: 72,
     );
     if (x == null) return null;
     final bytes = await x.readAsBytes();
-    final ref = storage
-        .ref('photos/$uid/${DateTime.now().millisecondsSinceEpoch}.jpg');
-    await ref.putData(bytes, SettableMetadata(contentType: 'image/jpeg'));
-    return ref.getDownloadURL();
+    try {
+      final ref = storage
+          .ref('photos/$uid/${DateTime.now().millisecondsSinceEpoch}.jpg');
+      await ref.putData(bytes, SettableMetadata(contentType: 'image/jpeg'));
+      return await ref.getDownloadURL();
+    } catch (_) {
+      // Fallback if Firebase Storage is not initialized yet: embed compressed data URI.
+      return 'data:image/jpeg;base64,${base64Encode(bytes)}';
+    }
   }
 
   static Future<void> deletePhotoFile(String url) async {
+    if (!url.startsWith('http')) return;
     try {
       await storage.refFromURL(url).delete();
     } catch (_) {}
