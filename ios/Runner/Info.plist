@@ -5,9 +5,11 @@
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Rizz needs camera access for selfie profile verification and photos.</string>
+	<string>Hookin needs camera access for video calls, selfie verification, and photos.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Hookin needs microphone access for one-to-one audio and video calls.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Rizz needs photo library access to upload profile photos.</string>
+	<string>Hookin needs photo library access to upload profile photos.</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>

@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rizz/call_config.dart';
+import 'package:rizz/call_service.dart';
 import 'package:rizz/models.dart';
 
 void main() {
@@ -168,5 +170,81 @@ void main() {
     );
     expect(staleTyping.isOtherTyping('u1', now: now), isFalse);
     expect(staleTyping.isLastMessageReadByOther('u1'), isFalse);
+  });
+
+  test('CallConfig uses free Google STUN and unified-plan SDP', () {
+    final cfg = CallConfig.buildPeerConfig();
+    expect(cfg['sdpSemantics'], 'unified-plan');
+    final servers = cfg['iceServers'] as List;
+    expect(servers.length, 4);
+    expect(servers.first['urls'], contains('stun.l.google.com'));
+  });
+
+  test('CallStatus and CallRecord expiry handle call lifecycle', () {
+    expect(callStatusFrom('ringing'), CallStatus.ringing);
+    expect(callStatusFrom('accepted'), CallStatus.accepted);
+    expect(isTerminalCallStatus(CallStatus.ringing), isFalse);
+    expect(isTerminalCallStatus(CallStatus.accepted), isFalse);
+    expect(isTerminalCallStatus(CallStatus.ended), isTrue);
+    expect(isTerminalCallStatus(CallStatus.missed), isTrue);
+
+    final now = DateTime.now();
+    final active = CallRecord(
+      id: 'c1',
+      callerId: 'u1',
+      calleeId: 'u2',
+      matchId: 'u1_u2',
+      callType: CallType.video,
+      status: CallStatus.ringing,
+      expiresAt: now.add(const Duration(seconds: 30)),
+    );
+    expect(active.isExpired(now: now), isFalse);
+
+    final expired = CallRecord(
+      id: 'c2',
+      callerId: 'u1',
+      calleeId: 'u2',
+      matchId: 'u1_u2',
+      callType: CallType.audio,
+      status: CallStatus.ringing,
+      expiresAt: now.subtract(const Duration(seconds: 5)),
+    );
+    expect(expired.isExpired(now: now), isTrue);
+  });
+
+  test('CallService.canParticipateInCall enforces match and blocks', () {
+    expect(
+      CallService.canParticipateInCall(
+        callerId: 'u1',
+        calleeId: 'u2',
+        matchUsers: const ['u1', 'u2'],
+      ),
+      isTrue,
+    );
+    expect(
+      CallService.canParticipateInCall(
+        callerId: 'u1',
+        calleeId: 'u3',
+        matchUsers: const ['u1', 'u2'],
+      ),
+      isFalse,
+    );
+    expect(
+      CallService.canParticipateInCall(
+        callerId: 'u1',
+        calleeId: 'u2',
+        matchUsers: const ['u1', 'u2'],
+        isBlocked: true,
+      ),
+      isFalse,
+    );
+    expect(
+      CallService.canParticipateInCall(
+        callerId: 'u1',
+        calleeId: 'u1',
+        matchUsers: const ['u1', 'u2'],
+      ),
+      isFalse,
+    );
   });
 }

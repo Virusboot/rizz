@@ -5,8 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'backend.dart';
+import 'call_config.dart';
+import 'call_service.dart';
 import 'discover.dart';
 import 'events.dart';
+import 'incoming_call_screen.dart';
 import 'likes_matches.dart';
 import 'models.dart';
 import 'notifications.dart';
@@ -26,6 +29,9 @@ class _ShellState extends State<Shell> {
   int tab = 0;
   late AppUser currentMe = widget.me;
   StreamSubscription<DocumentSnapshot<Json>>? _userSub;
+  StreamSubscription<List<CallRecord>>? _callSub;
+  bool _showingIncomingCall = false;
+  String? _activeIncomingId;
 
   @override
   void initState() {
@@ -43,6 +49,31 @@ class _ShellState extends State<Shell> {
         });
       }
     });
+
+    _callSub = CallService.watchIncomingCalls(widget.me.uid).listen((list) {
+      if (!mounted || list.isEmpty) return;
+      final incoming = list.first;
+      if (_showingIncomingCall) {
+        if (_activeIncomingId != incoming.id) {
+          CallService.markBusy(incoming.id);
+        }
+        return;
+      }
+      _showingIncomingCall = true;
+      _activeIncomingId = incoming.id;
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          fullscreenDialog: true,
+          builder: (_) => IncomingCallScreen(
+            call: incoming,
+            onClosed: () {
+              _showingIncomingCall = false;
+              _activeIncomingId = null;
+            },
+          ),
+        ),
+      );
+    });
   }
 
   void _onTabRequest() {
@@ -54,6 +85,7 @@ class _ShellState extends State<Shell> {
 
   @override
   void dispose() {
+    _callSub?.cancel();
     _userSub?.cancel();
     Notifications.requestedTab.removeListener(_onTabRequest);
     pool.dispose();

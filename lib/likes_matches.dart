@@ -4,9 +4,14 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:permission_handler/permission_handler.dart';
+
 import 'backend.dart';
+import 'call_config.dart';
+import 'call_service.dart';
 import 'models.dart';
 import 'theme.dart';
+import 'webrtc_call_screen.dart';
 import 'widgets.dart';
 
 // ------------------------------------------------------------ match dialog
@@ -643,6 +648,41 @@ class _ChatScreenState extends State<ChatScreen> {
     if (mounted) setState(() => sendingPhoto = false);
   }
 
+  Future<void> _startCall(CallType type) async {
+    final perm = await CallService.ensurePermissions(type);
+    if (!mounted) return;
+    if (!perm.granted) {
+      toast(context, perm.message ?? 'Permission denied');
+      if (perm.permanentlyDenied) openAppSettings();
+      return;
+    }
+    try {
+      final me = await Backend.getMe();
+      final call = await CallService.createCall(
+        matchId: widget.matchId,
+        calleeId: widget.otherId,
+        callType: type,
+        callerName: me?.name ?? 'Hookin Match',
+        callerPhoto: me?.mainPhoto,
+      );
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => WebRtcCallScreen(
+            callId: call.id,
+            callType: type,
+            peerId: widget.otherId,
+            peerName: widget.otherName,
+            peerPhoto: widget.otherPhoto,
+            isOutgoing: true,
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) toast(context, Backend.friendlyError(e));
+    }
+  }
+
   Future<void> _menu(String v) async {
     if (v == 'unmatch') {
       final ok = await confirmDialog(
@@ -760,6 +800,16 @@ class _ChatScreenState extends State<ChatScreen> {
               ),
             ]),
             actions: [
+              IconButton(
+                icon: const Icon(Icons.call_outlined),
+                tooltip: 'Audio call',
+                onPressed: () => _startCall(CallType.audio),
+              ),
+              IconButton(
+                icon: const Icon(Icons.videocam_outlined),
+                tooltip: 'Video call',
+                onPressed: () => _startCall(CallType.video),
+              ),
               PopupMenuButton<String>(
                 onSelected: _menu,
                 itemBuilder: (_) => const [
